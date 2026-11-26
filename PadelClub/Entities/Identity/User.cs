@@ -1,4 +1,5 @@
 using PadelClub.Entities.Address;
+using PadelClub.Enums;
 using PadelPlatform.Domain.Common;
 using PadelPlatform.Domain.Entities;
 
@@ -13,6 +14,9 @@ public class User : BaseEntity
     public string? Email { get; set; }
     public string PasswordHash { get; set; } = null!;          
     public bool IsActive { get; set; }
+
+    public GenderEnum  Gender{ set; get; }
+
     public DateTime? LastLoginAt { get; set; }
 
     public int CityId { set; get; }
