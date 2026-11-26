@@ -19,6 +19,8 @@ public class Court : BaseEntity
 
     public List<CourtImage> Images { get; set; } = new();
 
+    public decimal MinimumBookingPayment { get; set; }
+
     public List<CourtTimeSlot> TimeSlots { get; set; } = new();
 
     public List<CourtReview> Reviews { get; set; } = new();
