@@ -1,0 +1,32 @@
+﻿using PadelClub.Entities;
+using PadelClub.Entities.Address;
+using PadelPlatform.Domain.Common;
+
+public class Club : BaseEntity
+{
+    public int RentalOwnerProfileId { get; set; }
+    public RentalOwnerProfile RentalOwnerProfile { get; set; } = null!;
+
+    public string Name { get; set; } = null!;
+    public string? Description { get; set; }
+
+    public int EstablishmentYear { get; set; }
+
+    public int CityId { get; set; }
+    public City City { get; set; } = null!;
+
+    public string? Address { get; set; }
+
+    public string? PhoneNumber { get; set; }
+
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
+
+    public double AverageRating { get; set; }
+    public int RatingCount { get; set; }
+
+    public List<Court> Courts { get; set; } = new();
+    public List<ClubImage> Images { get; set; } = new();
+    public List<ClubReview> Reviews { get; set; } = new();
+}
