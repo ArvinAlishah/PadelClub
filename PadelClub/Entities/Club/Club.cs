@@ -1,6 +1,7 @@
 ﻿using PadelClub.Entities;
 using PadelClub.Entities.Address;
 using PadelPlatform.Domain.Common;
+using PadelPlatform.Domain.Entities;
 
 public class Club : BaseEntity
 {

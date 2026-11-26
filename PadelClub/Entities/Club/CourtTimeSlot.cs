@@ -1,4 +1,5 @@
-﻿using PadelPlatform.Domain.Common;
+﻿using PadelClub.Enums;
+using PadelPlatform.Domain.Common;
 
 public class CourtTimeSlot : BaseEntity
 {

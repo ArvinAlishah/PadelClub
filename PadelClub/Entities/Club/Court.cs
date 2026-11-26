@@ -1,4 +1,5 @@
 ﻿using PadelPlatform.Domain.Common;
+using PadelPlatform.Domain.Entities;
 
 public class Court : BaseEntity
 {

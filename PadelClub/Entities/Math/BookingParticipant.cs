@@ -10,7 +10,6 @@ public class BookingParticipant : BaseEntity
     public PlayerProfile PlayerProfile { get; set; } = null!;
 
     public decimal ShareAmount { get; set; }
-    public decimal PaidAmount { get; set; }
 
     public BookingParticipantStatus Status { get; set; }
 

@@ -1,14 +1,4 @@
-﻿namespace PadelClub.Enums
-{
-    public enum CourtBookingStatus
-    {
-        Pending = 1,
-        Confirmed = 2,
-        Cancelled = 3,
-        Expired = 4
-    }
-}
-public enum BookingPaymentMode
+﻿public enum BookingPaymentMode
 {
     FullPayment = 1,
     SplitPayment = 2
@@ -16,11 +6,15 @@ public enum BookingPaymentMode
 
 public enum CourtBookingStatus
 {
-    AwaitingMinimumPayment = 1,
-    Reserved = 2,
-    Confirmed = 3,
-    Cancelled = 4,
-    Expired = 5
+    PendingPayment = 1,
+    Confirmed = 2,
+    CheckedIn = 3,
+    Completed = 4,
+    CancelledByUser = 5,
+    CancelledByClub = 6,
+    CancelledByAdmin = 7,
+    Expired = 8,
+    NoShow = 9
 }
 
 public enum BookingParticipantStatus

@@ -1,5 +1,6 @@
 ﻿using PadelPlatform.Domain.Common;
 using PadelClub.Enums;
+using System.Text.RegularExpressions;
 
 namespace PadelClub.Entities
 {

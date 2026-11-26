@@ -1,6 +1,6 @@
-﻿using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
+﻿using PadelPlatform.Domain.Common;
 using PadelPlatform.Domain.Entities.Identity;
+using System.Text.RegularExpressions;
 
 public class CourtBooking : BaseEntity
 {
@@ -15,13 +15,12 @@ public class CourtBooking : BaseEntity
 
     public decimal TotalPrice { get; set; }
     public decimal MinimumRequiredPayment { get; set; }
-    public decimal PaidAmount { get; set; }
 
     public BookingPaymentMode PaymentMode { get; set; }
     public CourtBookingStatus Status { get; set; }
 
     public DateTime CreatedAt { get; set; }
-    public DateTime ExpiresAt { get; set; }
+    public DateTime HoldExpiresAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }
 
     public List<BookingParticipant> Participants { get; set; } = new();

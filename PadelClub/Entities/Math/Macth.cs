@@ -1,6 +1,7 @@
 ﻿using PadelPlatform.Domain.Common;
 using PadelPlatform.Domain.Entities.Identity;
 using PadelClub.Enums;
+using PadelPlatform.Domain.Enums;
 
 namespace PadelClub.Entities.Math
 {

@@ -9,6 +9,6 @@ namespace PadelClub.Entities.Identity
 
         public int UserId { get; set; }
 
-        public User { set; get; }
+        public User User { set; get; }
     }
 }
