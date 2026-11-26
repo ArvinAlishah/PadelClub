@@ -13,7 +13,6 @@ public class User : BaseEntity
     public string LastName { get; set; } = null!;
     public string? Email { get; set; }
     public string PasswordHash { get; set; } = null!;          
-    public bool IsActive { get; set; }
 
     public GenderEnum  Gender{ set; get; }
 
