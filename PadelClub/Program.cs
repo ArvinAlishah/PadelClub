@@ -77,6 +77,7 @@ namespace PadelClub
             builder.Services.AddScoped<SlotService>();
             builder.Services.AddScoped<BookingService>();
             builder.Services.AddScoped<OrderService>();
+            builder.Services.AddScoped<IFileManager, FileManager>();
 
             builder.Services.AddHostedService<HoldExpiryWorker>();
 

@@ -17,6 +17,10 @@ public class PlayerProfile : BaseEntity
 
     public User User { get; set; } = null!;
 
+    //profileImage
+    public List<string>? ProfileImage { set; get; } 
+
+
     // Friendships
     public List<PlayerFriendship> FriendshipsAsPlayer1 { get; set; } = new();
     public List<PlayerFriendship> FriendshipsAsPlayer2 { get; set; } = new();
