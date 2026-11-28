@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PadelClub.Entities;
 using PadelClub.Entities.Address;
 using PadelClub.Entities.Identity;
-using PadelClub.Entities.Math;
+ 
 using PadelClub.Enums;
 using PadelPlatform.Domain.Entities;
 using PadelPlatform.Domain.Entities.Identity;

@@ -4,7 +4,7 @@ using PadelClub.Enums;
 using PadelPlatform.Domain.Enums;
 using PadelClub.Entities.Address;
 
-namespace PadelClub.Entities.Math
+namespace PadelClub.Entities.Macth
 {
     public class Match : BaseEntity
     {
@@ -69,5 +69,8 @@ namespace PadelClub.Entities.Math
 
         // لینک‌های دعوت
         public List<MatchInvite> Invites { get; set; } = new();
+
+
+
     }
 }

@@ -1,6 +1,7 @@
 ﻿using PadelPlatform.Domain.Common;
 using PadelPlatform.Domain.Entities.Identity;
-using PadelClub.Entities.Math;
+using PadelClub.Entities.Macth;
+using PadelClub.Enums;
 
 public class CourtBooking : BaseEntity
 {

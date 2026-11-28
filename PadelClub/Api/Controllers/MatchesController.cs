@@ -7,9 +7,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Data;
 using PadelClub.Entities;
-using PadelClub.Entities.Math;
+using PadelClub.Entities.Macth;
 using PadelClub.Enums;
 using PadelPlatform.Domain.Enums;
+using PadelClub.Entities.Macth;
 
 namespace PadelClub.Controllers;
 

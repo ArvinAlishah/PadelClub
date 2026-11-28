@@ -6,7 +6,6 @@ using PadelClub.Data;
 using PadelClub.Entities;
 using PadelClub.Enums;
 using PadelClub.Services;
-using PadelPlatform.Domain.Enums;
 
 namespace PadelClub.Controllers;
 

@@ -12,8 +12,7 @@ public class Club : BaseEntity
     public string Name { get; set; } = null!;
 
     // چرخه تأیید: Draft -> PendingReview -> Approved / Rejected / Suspended / Archived
-    public ClubStatus Status { get; set; } = ClubStatus.Draft;
-    public string? Description { get; set; }
+    public ClubStatus Status { get; set; } = ClubStatus.Draft;    public string? Description { get; set; }
 
     public int EstablishmentYear { get; set; }
 

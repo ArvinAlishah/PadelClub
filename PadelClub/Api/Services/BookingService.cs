@@ -3,7 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Data;
 using PadelClub.Entities;
-using PadelClub.Entities.Math;
+using PadelClub.Entities.Macth;
 using PadelClub.Enums;
 using PadelPlatform.Domain.Enums;
 
