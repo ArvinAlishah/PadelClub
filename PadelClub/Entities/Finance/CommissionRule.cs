@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // درصد کمیسیون - سراسری (ClubId خالی) یا اختصاصی باشگاه

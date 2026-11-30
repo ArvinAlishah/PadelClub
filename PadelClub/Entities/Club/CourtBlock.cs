@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // مسدودسازی اسلات توسط مالک (تعمیر، رویداد خصوصی، مربی‌گری، تورنمنت)

@@ -11,7 +11,8 @@ public enum LedgerEntryType
     Settlement = 7,
     Adjustment = 8,
     MatchSharePayment = 9,
-    OrderPayment = 10
+    OrderPayment = 10,
+    TournamentEntry = 11
 }
 
 public enum LedgerDirection

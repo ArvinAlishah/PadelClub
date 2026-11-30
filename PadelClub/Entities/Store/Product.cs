@@ -1,7 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // محصول فروشگاه لوازم (راکت، توپ و ...)

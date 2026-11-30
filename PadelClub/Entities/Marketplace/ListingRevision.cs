@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // ویرایش آگهی که منتظر تأیید ادمین است

@@ -1,5 +1,4 @@
-﻿using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
+namespace PadelClub.Entities;
 
 public class Payment : BaseEntity
 {

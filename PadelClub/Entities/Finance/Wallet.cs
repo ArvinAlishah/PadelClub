@@ -1,7 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
 namespace PadelClub.Entities;
 
 // کیف پول داخلی (یک به یک با User)

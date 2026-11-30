@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // تسویه با باشگاه (هفتگی یا دو هفته‌ای)

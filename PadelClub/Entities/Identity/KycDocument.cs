@@ -1,7 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
 namespace PadelClub.Entities;
 
 // احراز هویت فروشندگان و مالکین (حقیقی/حقوقی)

@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // استفاده از کد تخفیف

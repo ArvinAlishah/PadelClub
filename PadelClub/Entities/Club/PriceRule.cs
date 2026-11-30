@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // قانون قیمت‌گذاری - اولویت: Date Override سپس Time Rule سپس قیمت پایه

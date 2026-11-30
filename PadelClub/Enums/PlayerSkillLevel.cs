@@ -1,4 +1,5 @@
-﻿public enum PlayerSkillLevel
+namespace PadelClub.Enums;
+public enum PlayerSkillLevel
 {
     Beginner = 1,
     Intermediate = 2,

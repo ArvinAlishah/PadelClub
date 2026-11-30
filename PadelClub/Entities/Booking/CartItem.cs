@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // آیتم سبد رزرو

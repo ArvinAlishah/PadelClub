@@ -1,6 +1,4 @@
-﻿using PadelPlatform.Domain.Common;
-
-namespace PadelClub.Entities.Address
+namespace PadelClub.Entities
 {
     public class Province : BaseEntity
     {

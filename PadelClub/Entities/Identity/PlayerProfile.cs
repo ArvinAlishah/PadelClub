@@ -1,7 +1,4 @@
-﻿using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities;
-using PadelPlatform.Domain.Entities.Identity;
+namespace PadelClub.Entities;
 
 public class PlayerProfile : BaseEntity
 {
@@ -15,11 +12,14 @@ public class PlayerProfile : BaseEntity
 
     public PlayerStatusEnum Status { get; set; }
 
+    // میانگین امتیاز هم‌بازی‌ها (از MatchPlayerRating) - هنگام ثبت امتیاز به‌روز می‌شود
+    public double RatingAverage { get; set; }
+    public int RatingCount { get; set; }
+
     public User User { get; set; } = null!;
 
     //profileImage
     public List<string>? ProfileImage { set; get; } 
-
 
     // Friendships
     public List<PlayerFriendship> FriendshipsAsPlayer1 { get; set; } = new();

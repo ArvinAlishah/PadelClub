@@ -1,13 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Entities;
-using PadelClub.Entities.Address;
-using PadelClub.Entities.Identity;
-using PadelClub.Entities.Macth;
-using PadelClub.Entities.Macth;
 using PadelClub.Enums;
-using PadelPlatform.Domain.Entities;
-using PadelPlatform.Domain.Entities.Identity;
-using PadelPlatform.Domain.Enums;
 
 namespace PadelClub.Data;
 
@@ -67,6 +60,7 @@ public class AppDbContext : DbContext
     public DbSet<MatchInvite> MatchInvites => Set<MatchInvite>();
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<MatchPayment> MatchPayments => Set<MatchPayment>();
+    public DbSet<MatchPlayerRating> MatchPlayerRatings => Set<MatchPlayerRating>();
     public DbSet<MatchRule> MatchRules => Set<MatchRule>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
@@ -92,6 +86,9 @@ public class AppDbContext : DbContext
     public DbSet<SavedListing> SavedListings => Set<SavedListing>();
     public DbSet<ScoreEvent> ScoreEvents => Set<ScoreEvent>();
     public DbSet<Student> Students => Set<Student>();
+    public DbSet<Tournament> Tournaments => Set<Tournament>();
+    public DbSet<TournamentMatch> TournamentMatches => Set<TournamentMatch>();
+    public DbSet<TournamentTeam> TournamentTeams => Set<TournamentTeam>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
     public DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();

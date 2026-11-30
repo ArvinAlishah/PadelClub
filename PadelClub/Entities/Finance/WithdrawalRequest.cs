@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // درخواست برداشت از کیف پول به شبا

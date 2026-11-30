@@ -1,6 +1,3 @@
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
 namespace PadelClub.Entities;
 
 // تنظیمات اعلان و ساعات سکوت (یک به یک با User)

@@ -1,7 +1,3 @@
-﻿using Microsoft.AspNetCore.Mvc.ViewEngines;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
 namespace PadelClub.Entities
 {
     public class Coach : BaseEntity

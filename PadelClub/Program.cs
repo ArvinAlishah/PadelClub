@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using PadelClub.Api;
 using PadelClub.Data;
 using PadelClub.Services;
 using System.Text;
@@ -23,9 +22,17 @@ namespace PadelClub
             builder.Services.Configure<JwtOptions>(config.GetSection("Jwt"));
             builder.Services.Configure<PaymentOptions>(config.GetSection("Payment"));
 
+            // ---------- زمان (قابل تعویض در تست) و خطاهای استاندارد ----------
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddProblemDetails();
+
             // ---------- دیتابیس ----------
-            builder.Services.AddDbContext<AppDbContext>(o =>
-                o.UseSqlServer(config.GetConnectionString("Default")));
+            builder.Services.AddSingleton<AuditInterceptor>();
+            builder.Services.AddDbContext<AppDbContext>((sp, o) => o
+                .UseSqlServer(config.GetConnectionString("Default"))
+                .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+
+            builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
             // ---------- احراز هویت JWT ----------
             var jwt = config.GetSection("Jwt").Get<JwtOptions>()
@@ -57,7 +64,7 @@ namespace PadelClub
                     };
                 });
 
-            builder.Services.AddAuthorization();
+            builder.Services.AddAppAuthorization();
 
             // ---------- سرویس‌ها ----------
             builder.Services.AddMemoryCache();
@@ -77,6 +84,27 @@ namespace PadelClub
             builder.Services.AddScoped<SlotService>();
             builder.Services.AddScoped<BookingService>();
             builder.Services.AddScoped<OrderService>();
+
+            // خانه، غرفه باشگاه، اجاره‌دهنده، بازیکن
+            builder.Services.AddScoped<PlayerProfileService>();
+            builder.Services.AddScoped<PlayerService>();
+            builder.Services.AddScoped<ClubAccessService>();
+            builder.Services.AddScoped<CardQueryService>();
+            builder.Services.AddScoped<HomeService>();
+            builder.Services.AddScoped<FeaturedService>();
+            builder.Services.AddScoped<ClubStorefrontService>();
+            builder.Services.AddScoped<CourtPublicService>();
+            builder.Services.AddScoped<RentalOwnerService>();
+
+            // مچ: چرخه زمان و امتیازدهی
+            builder.Services.AddScoped<MatchLifecycleService>();
+            builder.Services.AddScoped<MatchRatingService>();
+
+            // تورنمنت
+            builder.Services.AddScoped<TournamentFinanceService>();
+            builder.Services.AddScoped<TournamentQueryService>();
+            builder.Services.AddScoped<TournamentRegistrationService>();
+            builder.Services.AddScoped<TournamentManagementService>();
             builder.Services.AddScoped<IFileManager, FileManager>();
 
             builder.Services.AddHostedService<HoldExpiryWorker>();
@@ -135,6 +163,12 @@ namespace PadelClub
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
+            else
+            {
+                app.UseExceptionHandler();      // خطای ۵۰۰ هم با قالب ProblemDetails
+            }
+
+            app.UseStatusCodePages();
 
             app.UseHttpsRedirection();
 
@@ -144,6 +178,7 @@ namespace PadelClub
             app.UseAuthorization();
 
             app.MapControllers();
+            app.MapHealthChecks("/health");
 
             app.Run();
         }

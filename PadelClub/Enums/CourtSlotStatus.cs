@@ -1,4 +1,4 @@
-﻿namespace PadelClub.Enums
+namespace PadelClub.Enums
 {
     public enum CourtSlotStatus
     {

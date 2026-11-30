@@ -1,7 +1,4 @@
-﻿using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
-namespace PadelPlatform.Domain.Entities;
+namespace PadelClub.Entities;
 
 public class CourtReview : BaseEntity
 {

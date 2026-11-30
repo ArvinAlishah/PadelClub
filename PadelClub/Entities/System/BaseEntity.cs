@@ -1,4 +1,4 @@
-﻿namespace PadelPlatform.Domain.Common;
+namespace PadelClub.Entities;
 
 public abstract class BaseEntity
 {

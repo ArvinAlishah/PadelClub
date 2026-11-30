@@ -1,6 +1,4 @@
-﻿using PadelPlatform.Domain.Common;
-
-namespace PadelPlatform.Domain.Entities;
+namespace PadelClub.Entities;
 
 public class ClubImage : BaseEntity
 {

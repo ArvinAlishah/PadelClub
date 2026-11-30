@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // جابه‌جایی رزرو به اسلات دیگر

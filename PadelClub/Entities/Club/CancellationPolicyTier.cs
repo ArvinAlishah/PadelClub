@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // یک پله از سیاست لغو. مثال: 48 ساعت و بیشتر = 100 درصد

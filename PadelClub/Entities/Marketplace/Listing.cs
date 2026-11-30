@@ -1,8 +1,3 @@
-using PadelClub.Entities.Address;
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-
 namespace PadelClub.Entities;
 
 // آگهی فروش زمین، باشگاه یا سهم

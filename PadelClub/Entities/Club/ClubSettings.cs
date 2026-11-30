@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // تنظیمات رزرو باشگاه (یک به یک با Club)

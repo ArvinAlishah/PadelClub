@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // جریمه مالی (لغو توسط مالک، پرداخت نشدن سهم، ...)

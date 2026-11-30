@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // رویداد امتیاز (منفی/مثبت) برای باشگاه یا بازیکن

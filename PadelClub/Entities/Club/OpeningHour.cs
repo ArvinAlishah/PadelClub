@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // ساعات کاری هفتگی - در سطح باشگاه (CourtId خالی) یا زمین

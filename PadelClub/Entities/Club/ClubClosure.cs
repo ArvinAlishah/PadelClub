@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // تعطیلی تاریخ خاص، ساعات ویژه یا بازه چندروزه

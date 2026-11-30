@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // خدمات اضافه رزرو: اجاره راکت، توپ، مربی، نورپردازی

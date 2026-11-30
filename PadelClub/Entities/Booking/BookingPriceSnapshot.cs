@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // Snapshot قیمت، کمیسیون و سیاست لغو لحظه رزرو (یک به یک با CourtBooking)

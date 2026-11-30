@@ -18,7 +18,9 @@ public enum NotificationType
     System = 7,
     BookingConfirmed = 8,
     Withdrawal = 9,
-    Order = 10
+    Order = 10,
+    Tournament = 11,
+    Rating = 12
 }
 
 [Flags]

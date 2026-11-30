@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // تگ امکانات که مالک اضافه می‌کند و در جستجو استفاده می‌شود

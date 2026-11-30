@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // بازه‌های خالی مربی که بازیکن می‌تواند رزرو کند

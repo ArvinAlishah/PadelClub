@@ -1,8 +1,4 @@
-﻿using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
-using PadelPlatform.Domain.Enums;
-
-namespace PadelPlatform.Domain.Entities;
+namespace PadelClub.Entities;
 
 public class PlayerFriendship : BaseEntity
 {

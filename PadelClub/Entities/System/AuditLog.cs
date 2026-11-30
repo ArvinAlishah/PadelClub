@@ -1,5 +1,3 @@
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // لاگ حسابرسی اقدامات حساس - فقط Append

@@ -1,6 +1,3 @@
-using PadelClub.Enums;
-using PadelPlatform.Domain.Common;
-
 namespace PadelClub.Entities;
 
 // خرید پکیج توسط بازیکن - هر جلسه یک رزرو مستقل با SeriesId مشترک

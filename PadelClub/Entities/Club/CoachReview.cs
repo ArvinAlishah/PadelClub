@@ -1,6 +1,4 @@
-﻿using PadelClub.Entities;
-using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities.Identity;
+namespace PadelClub.Entities;
 
 public class CoachReview : BaseEntity
 {

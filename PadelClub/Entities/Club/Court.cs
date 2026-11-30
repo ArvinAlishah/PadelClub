@@ -1,5 +1,4 @@
-﻿using PadelPlatform.Domain.Common;
-using PadelPlatform.Domain.Entities;
+namespace PadelClub.Entities;
 
 public class Court : BaseEntity
 {
@@ -18,6 +17,8 @@ public class Court : BaseEntity
 
     public double AverageRating { get; set; }
     public int RatingCount { get; set; }
+
+    public bool IsFeatured { get; set; }
 
     public List<CourtImage> Images { get; set; } = new();
 
