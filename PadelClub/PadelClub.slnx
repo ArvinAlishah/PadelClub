@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="PadelClub.csproj" />
+  <Project Path="../PadelClub.Tests/PadelClub.Tests.csproj" />
 </Solution>

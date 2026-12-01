@@ -122,7 +122,7 @@ public class AuthController : ApiControllerBase
 
             await Db.SaveChangesAsync(ct);
         }
-        catch
+        catch (Exception ex)
         {
             // در صورت شکست ثبت‌نام، تصاویر آپلودشده حذف شوند
             foreach (var imageUrl in uploadedImages)
@@ -136,6 +136,10 @@ public class AuthController : ApiControllerBase
                     // خطای پاک‌سازی نباید خطای اصلی را مخفی کند
                 }
             }
+
+            // رقابت دو ثبت‌نام هم‌زمان با یک شماره: ایندکس یکتا برنده را تعیین می‌کند
+            if (ex is DbUpdateException dbError && DatabaseErrors.IsDuplicateMobile(dbError))
+                return Error(409, "MOBILE_EXISTS", "این شماره قبلاً ثبت‌نام کرده است");
 
             throw;
         }

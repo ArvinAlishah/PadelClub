@@ -74,8 +74,11 @@ public class WalletController : ApiControllerBase
 
         var wallet = await _wallets.GetOrCreateAsync(uid, ct);
 
-        var since = DateTime.UtcNow.Date;
-        var today = await Db.WithdrawalRequests.Where(w => w.WalletId == wallet.Id && w.CreatedAt >= since
+        // سقف روزانه بر مبنای «روز تقویمی تهران» است؛ تاریخ UTC در ساعت ۰۳:۳۰ تهران عوض می‌شود
+        var now = DateTime.UtcNow;
+        var (dayStartUtc, dayEndUtc) = SlotService.LocalDayBoundsUtc(now, SlotService.IranTimeZone);
+        var today = await Db.WithdrawalRequests.Where(w => w.WalletId == wallet.Id
+                && w.CreatedAt >= dayStartUtc && w.CreatedAt < dayEndUtc
                 && w.Status != WithdrawalStatus.Rejected && w.Status != WithdrawalStatus.Failed)
             .SumAsync(w => (decimal?)w.Amount, ct) ?? 0m;
         if (today + dto.Amount > DailyWithdrawalLimit)
@@ -85,7 +88,7 @@ public class WalletController : ApiControllerBase
 
         var request = new WithdrawalRequest
         {
-            WalletId = wallet.Id, Amount = dto.Amount, Iban = iban, Status = WithdrawalStatus.Pending, CreatedAt = DateTime.UtcNow
+            WalletId = wallet.Id, Amount = dto.Amount, Iban = iban, Status = WithdrawalStatus.Pending, CreatedAt = now
         };
         Db.WithdrawalRequests.Add(request);
         await Db.SaveChangesAsync(ct);

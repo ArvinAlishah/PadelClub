@@ -9,7 +9,7 @@ public class SlotService
     private readonly AppDbContext _db;
     public SlotService(AppDbContext db) => _db = db;
 
-    private static readonly CourtBookingStatus[] LiveWhenConfirmed =
+    public static readonly CourtBookingStatus[] LiveWhenConfirmed =
         { CourtBookingStatus.Confirmed, CourtBookingStatus.CheckedIn, CourtBookingStatus.Completed, CourtBookingStatus.NoShow };
 
     // همه زمان‌ها در دیتابیس UTC هستند
@@ -19,6 +19,49 @@ public class SlotService
         DateTimeKind.Local => d.ToUniversalTime(),
         _ => DateTime.SpecifyKind(d, DateTimeKind.Utc),
     };
+
+    private static readonly Lazy<TimeZoneInfo> IranZone = new(ResolveIranZone);
+
+    // منطقه‌ی زمانی مرجع برای محاسبات تقویم محلی (سقف برداشت، برچسب روز)
+    public static TimeZoneInfo IranTimeZone => IranZone.Value;
+
+    private static TimeZoneInfo ResolveIranZone()
+    {
+        foreach (var id in new[] { "Iran Standard Time", "Asia/Tehran" })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+        }
+        // ایران از ۱۴۰۱ ساعت تابستانی ندارد؛ ثابت +۳:۳۰ فقط برای محیط‌های بدون داده‌ی tz
+        return TimeZoneInfo.CreateCustomTimeZone("IRST", TimeSpan.FromHours(3.5), "IRST", "IRST");
+    }
+
+    // تفسیری که یک زمان محلی «تهران» را به UTC تبدیل می‌کند.
+    // زمان نامعتبر (ساعتی که در تغییر ساعت حذف شده) عمداً رد می‌شود تا به‌جای جابه‌جایی خاموش، خطای ورودی برگردد.
+    public static bool TryTehranLocalToUtc(DateTime value, out DateTime utc)
+    {
+        utc = default;
+        var local = DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
+        if (IranTimeZone.IsInvalidTime(local)) return false;
+        utc = TimeZoneInfo.ConvertTimeToUtc(local, IranTimeZone);
+        return true;
+    }
+
+    // شروع و پایان «روز محلی» به UTC — برای پنجره‌های روزانه (مثل سقف برداشت)
+    public static (DateTime StartUtc, DateTime EndUtc) LocalDayBoundsUtc(DateTime utcNow, TimeZoneInfo tz)
+    {
+        var localDate = TimeZoneInfo.ConvertTimeFromUtc(utcNow, tz).Date;
+        return (LocalMidnightUtc(localDate, tz), LocalMidnightUtc(localDate.AddDays(1), tz));
+    }
+
+    private static DateTime LocalMidnightUtc(DateTime localDate, TimeZoneInfo tz)
+    {
+        var midnight = DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified);
+        // اگر نیمه‌شب در تغییر ساعت وجود نداشته باشد، اولین لحظه‌ی معتبر روز ملاک است
+        while (tz.IsInvalidTime(midnight)) midnight = midnight.AddMinutes(15);
+        return TimeZoneInfo.ConvertTimeToUtc(midnight, tz);
+    }
 
     public Task<CourtInfo?> GetBookableCourtAsync(int courtId, CancellationToken ct)
         => _db.Courts.AsNoTracking()
@@ -71,6 +114,8 @@ public class SlotService
             for (var t = open; t + TimeSpan.FromMinutes(minutes) <= close; t += TimeSpan.FromMinutes(minutes))
             {
                 var localStart = date + t;
+                // زمانی که در تغییر ساعت وجود ندارد، اسلات هم وجود ندارد؛ به‌جای ۵۰۰ نادیده گرفته می‌شود
+                if (tz.IsInvalidTime(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified))) continue;
                 var startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified), tz);
                 candidates.Add((startUtc, startUtc.AddMinutes(minutes), localStart));
             }

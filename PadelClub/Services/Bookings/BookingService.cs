@@ -41,18 +41,54 @@ public class BookingService
     // =====================================================================
     // ساخت Hold
     // =====================================================================
+    // تفسیرهای ممکن از StartTime ورودی؛ هیچ زمانی خاموش به UTC تبدیل نمی‌شود:
+    // مقدار دارای Z/offset قطعی است، مقدار بدون منطقه هم به‌عنوان UTC و هم به‌عنوان وقت محلی باشگاه بررسی می‌شود.
+    private static IEnumerable<DateTime> StartCandidates(DateTime value, TimeZoneInfo tz)
+    {
+        if (value.Kind == DateTimeKind.Utc) { yield return value; yield break; }
+        if (value.Kind == DateTimeKind.Local) { yield return value.ToUniversalTime(); yield break; }
+
+        var asUtc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        yield return asUtc;
+
+        var local = DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
+        if (!tz.IsInvalidTime(local))
+        {
+            var asLocal = TimeZoneInfo.ConvertTimeToUtc(local, tz);
+            if (asLocal != asUtc) yield return asLocal;
+        }
+    }
+
+    // آیا این اسلات رزرو زنده دارد؟ Hold منقضی‌شده «زنده» نیست.
+    public Task<bool> SlotIsOccupiedAsync(int slotId, DateTime now, CancellationToken ct)
+        => _db.CourtBookings.AnyAsync(b => b.CourtTimeSlotId == slotId
+            && (SlotService.LiveWhenConfirmed.Contains(b.Status)
+                || (b.Status == CourtBookingStatus.PendingPayment && b.HoldExpiresAt > now)), ct);
+
     public async Task<ServiceResult<int>> CreateAsync(int profileId, BookingCreateDto dto, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var start = SlotService.ToUtc(dto.StartTime);
 
         var court = await _slots.GetBookableCourtAsync(dto.CourtId, ct);
         if (court is null) return ServiceResult<int>.Fail(404, "COURT_NOT_FOUND", "زمین پیدا نشد");
 
         var (settings, tz) = await _slots.GetTimingAsync(court.ClubId, ct);
-        var localDate = TimeZoneInfo.ConvertTimeFromUtc(start, tz).Date;
-        var slots = await _slots.GetSlotsAsync(court, settings, tz, localDate, ct);
-        var chosen = slots.FirstOrDefault(s => s.StartTime == start && s.Available);
+
+        // قرارداد API: StartTime از لیست اسلات‌ها می‌آید و UTC است.
+        // بعضی کلاینت‌ها همان ساعت را بدون Z و به وقت محلی باشگاه می‌فرستند؛ هیچ‌کدام خاموش فرض نمی‌شود.
+        // تفسیری که دقیقاً روی یک اسلات موجود بنشیند انتخاب می‌شود و تفسیر UTC اولویت دارد (سازگاری با کلاینت قدیمی).
+        DateTime start = default;
+        SlotDto? chosen = null;
+        foreach (var candidate in StartCandidates(dto.StartTime, tz))
+        {
+            var localDate = TimeZoneInfo.ConvertTimeFromUtc(candidate, tz).Date;
+            var slots = await _slots.GetSlotsAsync(court, settings, tz, localDate, ct);
+            var slotMatch = slots.FirstOrDefault(s => s.StartTime == candidate && s.Available);
+            if (slotMatch is null) continue;
+            start = candidate;
+            chosen = slotMatch;
+            break;
+        }
         if (chosen is null) return ServiceResult<int>.Fail(409, "SLOT_UNAVAILABLE", "این زمان قابل رزرو نیست");
 
         // ----- مچ -----
@@ -139,10 +175,16 @@ public class BookingService
             if (slot.Status == CourtSlotStatus.Blocked)
                 return ServiceResult<int>.Fail(409, "SLOT_UNAVAILABLE", "این زمان قابل رزرو نیست");
 
-            // Holdهای منقضی‌شده‌ی همین اسلات را آزاد می‌کنیم (GetSlots آن‌ها را آزاد تشخیص داده بود)
+            // فقط Holdهایی که واقعاً منقضی شده‌اند آزاد می‌شوند؛ Hold معتبر کاربر دیگر دست‌نخورده می‌ماند
             var stale = await _db.CourtBookings
-                .Where(b => b.CourtTimeSlotId == slot.Id && b.Status == CourtBookingStatus.PendingPayment).ToListAsync(ct);
+                .Where(b => b.CourtTimeSlotId == slot.Id && b.Status == CourtBookingStatus.PendingPayment
+                            && b.HoldExpiresAt <= now).ToListAsync(ct);
             foreach (var b in stale) await ExpireInternalAsync(b, ct);
+            if (stale.Count > 0) await _db.SaveChangesAsync(ct);
+
+            // بازبینی داخل تراکنش: تصاحب اسلاتی که رزرو زنده دارد مجاز نیست
+            if (await SlotIsOccupiedAsync(slot.Id, now, ct))
+                return ServiceResult<int>.Fail(409, "SLOT_UNAVAILABLE", "این زمان قابل رزرو نیست");
 
             slot.EndTime = chosen.EndTime;
             slot.Status = CourtSlotStatus.Booked;
