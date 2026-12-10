@@ -55,8 +55,15 @@ public class BookingsController : ApiControllerBase
     public async Task<List<BookingDto>> Mine(CancellationToken ct)
     {
         var me = await GetOrCreateMyProfileIdAsync(ct);
-        return await Project(Db.CourtBookings.AsNoTracking().Where(b => b.BookerPlayerProfileId == me))
-            .OrderByDescending(b => b.StartTime).Take(100).ToListAsync(ct);
+
+        return await Project(
+                Db.CourtBookings
+                    .AsNoTracking()
+                    .Where(b => b.BookerPlayerProfileId == me)
+                    .OrderByDescending(b => b.CourtTimeSlot.StartTime)
+                    .Take(100)
+            )
+            .ToListAsync(ct);
     }
 
     // ---------- پرداخت ----------

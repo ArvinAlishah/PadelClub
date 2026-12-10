@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -111,7 +111,7 @@ public class ListingsController : ApiControllerBase
             .FirstOrDefaultAsync(l => l.Id == id && l.IsActive && l.SellerUserId == uid, ct);
         if (listing is null) return NotFound();
 
-        var invalid = await ValidateAsync(dto, ct);
+        var invalid = await ValidateAsync(dto, ct, listing.Images.Select(i => i.ImageUrl));
         if (invalid is not null) return invalid;
 
         switch (listing.Status)
@@ -254,12 +254,14 @@ public class ListingsController : ApiControllerBase
     }
 
     // ---------- کمکی‌ها ----------
-    private async Task<ObjectResult?> ValidateAsync(ListingUpsertDto dto, CancellationToken ct)
+    private async Task<ObjectResult?> ValidateAsync(ListingUpsertDto dto, CancellationToken ct, IEnumerable<string?>? existingImages = null)
     {
         if (!await Db.Cities.AnyAsync(c => c.Id == dto.CityId && c.IsActive, ct))
             return Error(400, "INVALID_CITY", "شهر معتبر نیست");
         if (dto.ImageUrls.Count > MaxImages)
             return Error(400, "TOO_MANY_IMAGES", $"حداکثر {MaxImages} عکس مجاز است");
+        if (!MediaUrl.AreValid(dto.ImageUrls, existingImages))
+            return Error(400, "INVALID_IMAGE_URL", "عکس‌ها باید از طریق آپلود فیکسه ثبت شوند");
         if (dto.Type == ListingType.ClubShare && dto.SharePercent is null)
             return Error(400, "SHARE_REQUIRED", "برای فروش سهم، درصد سهم لازم است");
         return null;

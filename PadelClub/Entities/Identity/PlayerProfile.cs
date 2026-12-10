@@ -1,4 +1,4 @@
-namespace PadelClub.Entities;
+﻿namespace PadelClub.Entities;
 
 public class PlayerProfile : BaseEntity
 {
@@ -9,6 +9,8 @@ public class PlayerProfile : BaseEntity
     public string? AvatarUrl { get; set; }
 
     public PlayerSkillLevel? SkillLevel { get; set; }
+    public DominantHand? DominantHand { get; set; }
+    public PreferredCourtSide? PreferredSide { get; set; }
 
     public PlayerStatusEnum Status { get; set; }
 

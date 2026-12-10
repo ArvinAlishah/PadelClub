@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
@@ -122,7 +122,7 @@ public class AuthController : ApiControllerBase
 
             await Db.SaveChangesAsync(ct);
         }
-        catch
+        catch (Exception ex)
         {
             // در صورت شکست ثبت‌نام، تصاویر آپلودشده حذف شوند
             foreach (var imageUrl in uploadedImages)
@@ -136,6 +136,9 @@ public class AuthController : ApiControllerBase
                     // خطای پاک‌سازی نباید خطای اصلی را مخفی کند
                 }
             }
+
+            if (ex is ArgumentException)
+                return Error(400, "INVALID_IMAGE", "فایل عکس معتبر نیست؛ فقط JPG، PNG یا WebP تا ۵ مگابایت");
 
             throw;
         }

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +9,19 @@ namespace PadelClub.Controllers;
 [Authorize(Policy = Policies.AdminOnly)]
 public class AdminUsersController : ApiControllerBase
 {
-    public AdminUsersController(AppDbContext db) : base(db) { }
+    private readonly AuditService _audit;
+    private readonly AdminService _admin;
+
+    public AdminUsersController(AppDbContext db, AuditService audit, AdminService admin) : base(db)
+    {
+        _audit = audit;
+        _admin = admin;
+    }
+
+    // نمای کلی یک کاربر: نقش‌ها، تعداد رزروها، آمار برد/باخت و وضعیت مربی
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<AdminUserOverviewDto>> Overview(int id, CancellationToken ct)
+        => Respond(await _admin.UserOverviewAsync(id, ct));
 
     [HttpGet]
     public async Task<PagedResult<UserAdminDto>> Search([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
@@ -47,6 +59,7 @@ public class AdminUsersController : ApiControllerBase
         else if (link.IsActive) return NoContent();
         else link.IsActive = true;
 
+        _audit.Record(CurrentUserId, "user.role.add", "User", id, null, new { dto.Role });
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
         return NoContent();
@@ -68,17 +81,20 @@ public class AdminUsersController : ApiControllerBase
         if (links.Count == 1) return Error(400, "LAST_ROLE", "حذف آخرین نقش کاربر ممکن نیست");
 
         target.IsActive = false;
+        _audit.Record(CurrentUserId, "user.role.remove", "User", id, new { Role = role }, null);
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
     [HttpPost("{id:int}/deactivate")]
-    public async Task<IActionResult> Deactivate(int id, CancellationToken ct)
+    public async Task<IActionResult> Deactivate(int id, AdminReasonDto dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
         if (user.Id == CurrentUserId) return Error(400, "SELF", "نمی‌توانید خودتان را غیرفعال کنید");
+        if (!await CanManageTargetAsync(id, ct)) return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند حساب ادمین را غیرفعال کند");
+        _audit.Record(CurrentUserId, "user.deactivate", "User", id, new { user.IsActive }, new { IsActive = false, Reason = dto.Reason.Trim() });
 
         user.IsActive = false;
         user.TokenVersion++;
@@ -87,10 +103,12 @@ public class AdminUsersController : ApiControllerBase
     }
 
     [HttpPost("{id:int}/activate")]
-    public async Task<IActionResult> Activate(int id, CancellationToken ct)
+    public async Task<IActionResult> Activate(int id, AdminReasonDto dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (!await CanManageTargetAsync(id, ct)) return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند حساب ادمین را فعال کند");
+        _audit.Record(CurrentUserId, "user.activate", "User", id, new { user.IsActive }, new { IsActive = true, Reason = dto.Reason.Trim() });
 
         user.IsActive = true;
         await Db.SaveChangesAsync(ct);
@@ -98,4 +116,12 @@ public class AdminUsersController : ApiControllerBase
     }
 
     private static bool IsPrivileged(string role) => role is AppRoles.Admin or AppRoles.SuperAdmin;
+
+    // ادمین عادی نمی‌تواند حساب ادمین/سوپرادمین را دستکاری کند (جلوی افزایش دسترسی و قفل‌کردن مدیران)
+    private async Task<bool> CanManageTargetAsync(int targetUserId, CancellationToken ct)
+    {
+        if (User.IsInRole(AppRoles.SuperAdmin)) return true;
+        return !await Db.UserRoles.AnyAsync(r => r.UserId == targetUserId && r.IsActive
+            && (r.Role.DisplayName == AppRoles.Admin || r.Role.DisplayName == AppRoles.SuperAdmin), ct);
+    }
 }

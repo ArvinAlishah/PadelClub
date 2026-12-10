@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +46,9 @@ public class ProductsController : ApiControllerBase
             if (clubId is null) return Error(403, "NO_CLUB", "ابتدا باید باشگاه داشته باشید");
         }
 
+        if (!MediaUrl.IsValid(dto.ImageUrl))
+            return Error(400, "INVALID_IMAGE_URL", "عکس باید از طریق آپلود فیکسه ثبت شود");
+
         var product = new Product { ClubId = clubId };
         Apply(product, dto);
         Db.Products.Add(product);
@@ -59,6 +62,8 @@ public class ProductsController : ApiControllerBase
         var product = await Db.Products.FirstOrDefaultAsync(p => p.Id == id && p.IsActive, ct);
         if (product is null) return NotFound();
         if (!await CanManageAsync(product, ct)) return Error(403, "FORBIDDEN", "این محصول متعلق به شما نیست");
+        if (!MediaUrl.IsValid(dto.ImageUrl, [product.ImageUrl]))
+            return Error(400, "INVALID_IMAGE_URL", "عکس باید از طریق آپلود فیکسه ثبت شود");
 
         Apply(product, dto);
         try { await Db.SaveChangesAsync(ct); }

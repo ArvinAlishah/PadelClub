@@ -1,9 +1,8 @@
-
+﻿
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
 using PadelClub.Data;
 using PadelClub.Services;
 using System.Text;
@@ -99,6 +98,9 @@ namespace PadelClub
             // مچ: چرخه زمان و امتیازدهی
             builder.Services.AddScoped<MatchLifecycleService>();
             builder.Services.AddScoped<MatchRatingService>();
+            builder.Services.AddScoped<MatchResultService>();
+            builder.Services.AddScoped<CoachService>();
+            builder.Services.AddScoped<AdminService>();
 
             // تورنمنت
             builder.Services.AddScoped<TournamentFinanceService>();
@@ -106,6 +108,8 @@ namespace PadelClub
             builder.Services.AddScoped<TournamentRegistrationService>();
             builder.Services.AddScoped<TournamentManagementService>();
             builder.Services.AddScoped<IFileManager, FileManager>();
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddScoped<AuditService>();
 
             builder.Services.AddHostedService<HoldExpiryWorker>();
 
@@ -119,30 +123,6 @@ namespace PadelClub
             // ---------- Swagger ----------
             builder.Services.AddEndpointsApiExplorer();
 
-            builder.Services.AddSwaggerGen(options =>
-            {
-                options.SwaggerDoc("v1", new OpenApiInfo
-                {
-                    Title = "PadelClub API",
-                    Version = "v1"
-                });
-
-                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-                {
-                    Name = "Authorization",
-                    Type = SecuritySchemeType.Http,
-                    Scheme = "bearer",
-                    BearerFormat = "JWT",
-                    In = ParameterLocation.Header,
-                    Description = "Enter your JWT token"
-                });
-
-                options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
-                {
-                    [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
-                });
-            });
-
             // ---------- Rate Limiting ----------
             builder.Services.AddRateLimiter(o =>
             {
@@ -153,6 +133,11 @@ namespace PadelClub
                     l.PermitLimit = 10;
                     l.Window = TimeSpan.FromMinutes(1);
                 });
+
+                // آپلود عکس: هر IP حداکثر ۳۰ فایل در دقیقه (پردازش WebP سنگین است)
+                o.AddPolicy("upload", ctx => RateLimitPartition.GetFixedWindowLimiter(
+                    ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
             });
 
             var app = builder.Build();
@@ -160,8 +145,7 @@ namespace PadelClub
             // ---------- Middleware ----------
             if (app.Environment.IsDevelopment())
             {
-                app.UseSwagger();
-                app.UseSwaggerUI();
+         
             }
             else
             {
@@ -171,6 +155,18 @@ namespace PadelClub
             app.UseStatusCodePages();
 
             app.UseHttpsRedirection();
+
+            // عکس‌های آپلودشده: نام‌ها GUID هستند (تغییرناپذیر)، پس کش بلندمدت امن است
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                OnPrepareResponse = ctx =>
+                {
+                    var h = ctx.Context.Response.Headers;
+                    h["X-Content-Type-Options"] = "nosniff";
+                    h["Content-Security-Policy"] = "default-src 'none'; sandbox";
+                    h["Cache-Control"] = "public,max-age=31536000,immutable";
+                }
+            });
 
             app.UseRateLimiter();
 

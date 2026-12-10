@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -50,12 +50,12 @@ public class CourtsController : ApiControllerBase
     public async Task<IActionResult> Update(int clubId, int id, CourtUpsertDto dto, CancellationToken ct)
     {
         if (!await CanManageClubAsync(clubId, ct)) return Error(403, "FORBIDDEN", "این باشگاه متعلق به شما نیست");
-        var invalid = Validate(dto);
-        if (invalid is not null) return invalid;
-
         var court = await Db.Courts.Include(c => c.Images)
             .FirstOrDefaultAsync(c => c.Id == id && c.ClubId == clubId && c.IsActive, ct);
         if (court is null) return NotFound();
+
+        var invalid = Validate(dto, court.Images.Select(i => i.ImageUrl));
+        if (invalid is not null) return invalid;
 
         Apply(court, dto);
         await Db.SaveChangesAsync(ct);
@@ -104,12 +104,14 @@ public class CourtsController : ApiControllerBase
             c.Status != ClubStatus.Archived && (IsAdmin || c.RentalOwnerProfile.UserId == uid), ct);
     }
 
-    private ObjectResult? Validate(CourtUpsertDto dto)
+    private ObjectResult? Validate(CourtUpsertDto dto, IEnumerable<string?>? existingImages = null)
     {
         if (dto.MinimumBookingPayment > dto.HourlyRate)
             return Error(400, "INVALID_MIN_PAYMENT", "حداقل پیش‌پرداخت نمی‌تواند از قیمت ساعتی بیشتر باشد");
         if (dto.ImageUrls is { Count: > MaxImages })
             return Error(400, "TOO_MANY_IMAGES", $"حداکثر {MaxImages} عکس مجاز است");
+        if (!MediaUrl.AreValid(dto.ImageUrls, existingImages))
+            return Error(400, "INVALID_IMAGE_URL", "عکس‌ها باید از طریق آپلود فیکسه ثبت شوند");
         if (dto.Features is { Count: > MaxFeatures })
             return Error(400, "TOO_MANY_FEATURES", $"حداکثر {MaxFeatures} ویژگی مجاز است");
         return null;

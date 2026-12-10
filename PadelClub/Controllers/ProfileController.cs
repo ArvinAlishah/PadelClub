@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Data;
@@ -16,7 +16,7 @@ public class ProfileController : ApiControllerBase
         var dto = await Db.PlayerProfiles.AsNoTracking().Where(p => p.Id == profileId)
             .Select(p => new ProfileDto(p.UserId, p.User.Mobile, p.User.Name, p.User.LastName, p.User.Email,
                 p.User.Gender, p.User.CityId, p.User.ProvinceId, p.Id, p.Description, p.AvatarUrl,
-                p.SkillLevel, p.Status))
+                p.SkillLevel, p.Status, p.DominantHand, p.PreferredSide))
             .FirstAsync(ct);
         return dto;
     }
@@ -33,6 +33,9 @@ public class ProfileController : ApiControllerBase
             .Select(c => new { c.Id, c.ProvinceId }).FirstOrDefaultAsync(ct);
         if (city is null) return Error(400, "INVALID_CITY", "شهر معتبر نیست");
 
+        if (!MediaUrl.IsValid(dto.AvatarUrl, [profile.AvatarUrl]))
+            return Error(400, "INVALID_IMAGE_URL", "عکس باید از طریق آپلود فیکسه ثبت شود");
+
         var user = profile.User;
         user.Name = dto.Name.Trim();
         user.LastName = dto.LastName.Trim();
@@ -45,6 +48,8 @@ public class ProfileController : ApiControllerBase
         profile.AvatarUrl = dto.AvatarUrl;
         profile.SkillLevel = dto.SkillLevel;
         profile.Status = dto.Status;
+        profile.DominantHand = dto.DominantHand;
+        profile.PreferredSide = dto.PreferredSide;
 
         await Db.SaveChangesAsync(ct);
         return NoContent();
