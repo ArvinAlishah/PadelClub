@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using PadelClub.Common;
 using PadelClub.Data;
 using PadelClub.Services;
 using System.Text;
@@ -78,6 +79,7 @@ namespace PadelClub
 
             // ---------- سرویس‌ها ----------
             builder.Services.AddMemoryCache();
+            builder.Services.AddSingleton<ActiveUserCache>();
 
             builder.Services.AddSingleton<TokenService>();
             builder.Services.AddSingleton<PasswordService>();
@@ -162,6 +164,14 @@ namespace PadelClub
                 });
             });
 
+            // ---------- CORS ----------
+            var allowedOrigins = ResolveCorsOrigins(config);
+            builder.Services.AddCors(o => o.AddPolicy("Frontend", policy =>
+            {
+                if (allowedOrigins.Length > 0)
+                    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+            }));
+
             // ---------- Forwarded Headers ----------
             builder.Services.Configure<ForwardedHeadersOptions>(o =>
             {
@@ -213,6 +223,7 @@ namespace PadelClub
             app.UseStatusCodePages();
 
             app.UseForwardedHeaders();
+            app.UseCors("Frontend");
 
             app.UseHttpsRedirection();
 
@@ -234,6 +245,14 @@ namespace PadelClub
 
             app.Run();
         }
+
+        public static string[] ResolveCorsOrigins(IConfiguration config)
+            => (config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+                .Select(o => o?.Trim().TrimEnd('/'))
+                .Where(o => !string.IsNullOrWhiteSpace(o))
+                .Select(o => o!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
         public static string ResolveJwtSecret(IConfiguration config)
         {

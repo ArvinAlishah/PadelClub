@@ -16,14 +16,16 @@ public class PlayerService(AppDbContext db)
         var played = await db.MatchParticipants.CountAsync(mp => mp.PlayerProfileId == playerProfileId
             && mp.Status == MatchParticipantStatus.Accepted && mp.Match.Status == MatchStatus.Completed, ct);
 
-        var tagValues = await db.MatchPlayerRatings.AsNoTracking()
+        var tagGroups = await db.MatchPlayerRatings.AsNoTracking()
             .Where(r => r.RatedPlayerProfileId == playerProfileId && r.Tags != RatingTags.None)
-            .Select(r => r.Tags).ToListAsync(ct);
+            .GroupBy(r => r.Tags)
+            .Select(g => new { Tags = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
 
         var counts = new Dictionary<string, int>();
         foreach (var tag in Enum.GetValues<RatingTags>().Where(t => t != RatingTags.None))
         {
-            var n = tagValues.Count(v => v.HasFlag(tag));
+            var n = tagGroups.Where(g => g.Tags.HasFlag(tag)).Sum(g => g.Count);
             if (n > 0) counts[tag.ToString()] = n;
         }
 

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using PadelClub.Common;
 using PadelClub.Data;
 namespace PadelClub.Controllers;
 
@@ -9,7 +10,12 @@ namespace PadelClub.Controllers;
 [Authorize(Policy = Policies.AdminOnly)]
 public class AdminUsersController : ApiControllerBase
 {
-    public AdminUsersController(AppDbContext db) : base(db) { }
+    private readonly ActiveUserCache _activeUsers;
+
+    public AdminUsersController(AppDbContext db, ActiveUserCache activeUsers) : base(db)
+    {
+        _activeUsers = activeUsers;
+    }
 
     [HttpGet]
     public async Task<PagedResult<UserAdminDto>> Search([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
@@ -51,6 +57,7 @@ public class AdminUsersController : ApiControllerBase
 
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
+        _activeUsers.Invalidate(id);
         return NoContent();
     }
 
@@ -74,6 +81,7 @@ public class AdminUsersController : ApiControllerBase
         target.IsActive = false;
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
+        _activeUsers.Invalidate(id);
         return NoContent();
     }
 
@@ -89,6 +97,7 @@ public class AdminUsersController : ApiControllerBase
         user.IsActive = false;
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
+        _activeUsers.Invalidate(id);
         return NoContent();
     }
 
@@ -102,6 +111,7 @@ public class AdminUsersController : ApiControllerBase
 
         user.IsActive = true;
         await Db.SaveChangesAsync(ct);
+        _activeUsers.Invalidate(id);
         return NoContent();
     }
 

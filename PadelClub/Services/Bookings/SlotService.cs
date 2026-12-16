@@ -82,50 +82,76 @@ public class SlotService
 
     public async Task<List<SlotDto>> GetSlotsAsync(CourtInfo court, ClubSettings settings, TimeZoneInfo tz, DateTime localDate, CancellationToken ct)
     {
-        var date = localDate.Date;
+        var byDate = await GetSlotsForDatesAsync(court, settings, tz, new[] { localDate }, ct);
+        return byDate.TryGetValue(localDate.Date, out var slots) ? slots : new List<SlotDto>();
+    }
+
+    // محاسبه‌ی اسلات‌های چند تاریخ با یک دسته کوئری (به‌جای حلقه‌ی N+1 روی GetSlotsAsync)
+    public async Task<Dictionary<DateTime, List<SlotDto>>> GetSlotsForDatesAsync(
+        CourtInfo court, ClubSettings settings, TimeZoneInfo tz, IEnumerable<DateTime> localDates, CancellationToken ct)
+    {
+        var dates = localDates.Select(d => d.Date).Distinct().OrderBy(d => d).ToList();
+        var result = dates.ToDictionary(d => d, _ => new List<SlotDto>());
+        if (dates.Count == 0) return result;
+
         var now = DateTime.UtcNow;
+        var minutes = settings.DefaultSlotDurationMinutes;
 
         // ----- ساعات کاری: تنظیم اختصاصی زمین بر تنظیم باشگاه اولویت دارد -----
-        var rows = await _db.OpeningHours.AsNoTracking()
-            .Where(h => h.ClubId == court.ClubId && h.DayOfWeek == date.DayOfWeek && h.IsActive
+        var dayOfWeeks = dates.Select(d => d.DayOfWeek).Distinct().ToList();
+        var hourRows = await _db.OpeningHours.AsNoTracking()
+            .Where(h => h.ClubId == court.ClubId && dayOfWeeks.Contains(h.DayOfWeek) && h.IsActive
                         && (h.CourtId == null || h.CourtId == court.Id))
             .ToListAsync(ct);
-        var courtRows = rows.Where(h => h.CourtId == court.Id).ToList();
-        var effective = courtRows.Count > 0 ? courtRows : rows;
-        if (effective.Count == 0 || effective.Any(h => h.IsClosed)) return new List<SlotDto>();
 
-        var windows = effective.Select(h => (Open: h.OpenTime, Close: h.CloseTime)).ToList();
-
-        // ----- تعطیلی و ساعات ویژه -----
+        // ----- تعطیلی و ساعات ویژه در بازه‌ی همه‌ی تاریخ‌های کاندید -----
+        var minDate = dates[0];
+        var maxDate = dates[^1];
         var closures = await _db.ClubClosures.AsNoTracking()
             .Where(c => c.ClubId == court.ClubId && c.IsActive && (c.CourtId == null || c.CourtId == court.Id)
-                        && c.StartDate <= date && c.EndDate >= date)
+                        && c.StartDate <= maxDate && c.EndDate >= minDate)
             .ToListAsync(ct);
-        if (closures.Any(c => c.Type == ClosureType.Closed)) return new List<SlotDto>();
-        var special = closures.FirstOrDefault(c => c.Type == ClosureType.SpecialHours && c.OpenTime != null && c.CloseTime != null);
-        if (special is not null) windows = new() { (special.OpenTime!.Value, special.CloseTime!.Value) };
 
-        // ----- ساخت اسلات‌های کاندید -----
-        var minutes = settings.DefaultSlotDurationMinutes;
-        var candidates = new List<(DateTime Start, DateTime End, DateTime LocalStart)>();
-        foreach (var (open, closeRaw) in windows)
+        // ----- ساخت اسلات‌های کاندید برای هر تاریخ -----
+        var candidatesByDate = new Dictionary<DateTime, List<(DateTime Start, DateTime End, DateTime LocalStart)>>();
+        var allCandidates = new List<(DateTime Start, DateTime End, DateTime LocalStart)>();
+        foreach (var date in dates)
         {
-            var close = closeRaw <= open ? closeRaw + TimeSpan.FromHours(24) : closeRaw;   // ساعات کاری شبانه
-            for (var t = open; t + TimeSpan.FromMinutes(minutes) <= close; t += TimeSpan.FromMinutes(minutes))
+            var rows = hourRows.Where(h => h.DayOfWeek == date.DayOfWeek).ToList();
+            var courtRows = rows.Where(h => h.CourtId == court.Id).ToList();
+            var effective = courtRows.Count > 0 ? courtRows : rows;
+            if (effective.Count == 0 || effective.Any(h => h.IsClosed)) continue;
+
+            var windows = effective.Select(h => (Open: h.OpenTime, Close: h.CloseTime)).ToList();
+
+            var dateClosures = closures.Where(c => c.StartDate <= date && c.EndDate >= date).ToList();
+            if (dateClosures.Any(c => c.Type == ClosureType.Closed)) continue;
+            var special = dateClosures.FirstOrDefault(c => c.Type == ClosureType.SpecialHours && c.OpenTime != null && c.CloseTime != null);
+            if (special is not null) windows = new() { (special.OpenTime!.Value, special.CloseTime!.Value) };
+
+            var candidates = new List<(DateTime Start, DateTime End, DateTime LocalStart)>();
+            foreach (var (open, closeRaw) in windows)
             {
-                var localStart = date + t;
-                // زمانی که در تغییر ساعت وجود ندارد، اسلات هم وجود ندارد؛ به‌جای ۵۰۰ نادیده گرفته می‌شود
-                if (tz.IsInvalidTime(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified))) continue;
-                var startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified), tz);
-                candidates.Add((startUtc, startUtc.AddMinutes(minutes), localStart));
+                var close = closeRaw <= open ? closeRaw + TimeSpan.FromHours(24) : closeRaw;   // ساعات کاری شبانه
+                for (var t = open; t + TimeSpan.FromMinutes(minutes) <= close; t += TimeSpan.FromMinutes(minutes))
+                {
+                    var localStart = date + t;
+                    // زمانی که در تغییر ساعت وجود ندارد، اسلات هم وجود ندارد؛ به‌جای ۵۰۰ نادیده گرفته می‌شود
+                    if (tz.IsInvalidTime(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified))) continue;
+                    var startUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified), tz);
+                    candidates.Add((startUtc, startUtc.AddMinutes(minutes), localStart));
+                }
             }
+            if (candidates.Count == 0) continue;
+            candidatesByDate[date] = candidates;
+            allCandidates.AddRange(candidates);
         }
-        if (candidates.Count == 0) return new List<SlotDto>();
+        if (allCandidates.Count == 0) return result;
 
-        var lo = candidates.Min(c => c.Start);
-        var hi = candidates.Max(c => c.End);
+        var lo = allCandidates.Min(c => c.Start);
+        var hi = allCandidates.Max(c => c.End);
 
-        // ----- کسر رزروها، Holdها و Blockها -----
+        // ----- کسر رزروها، Holdها و Blockها در یک بازه‌ی واحد -----
         var blocks = await _db.CourtBlocks.AsNoTracking()
             .Where(b => b.CourtId == court.Id && b.StartTime < hi && b.EndTime > lo)
             .Select(b => new { b.StartTime, b.EndTime }).ToListAsync(ct);
@@ -143,17 +169,20 @@ public class SlotService
             .Select(b => b.CourtTimeSlotId).Distinct().ToListAsync(ct);
 
         var pricing = await LoadPricingAsync(court, ct);
-        var result = new List<SlotDto>();
-        foreach (var c in candidates.OrderBy(c => c.Start))
+        foreach (var (date, candidates) in candidatesByDate)
         {
-            var slotRow = taken.FirstOrDefault(s => s.StartTime == c.Start);
-            var isTaken = slotRow is not null && (slotRow.Status == CourtSlotStatus.Blocked || liveSlotIds.Contains(slotRow.Id));
-            var isBlocked = blocks.Any(b => b.StartTime < c.End && b.EndTime > c.Start);
-            var tooSoon = c.Start < now.AddMinutes(settings.MinNoticeMinutes);
-            var tooFar = c.Start > now.AddDays(settings.AdvanceBookingDays);
+            var resultForDate = result[date];
+            foreach (var c in candidates.OrderBy(c => c.Start))
+            {
+                var slotRow = taken.FirstOrDefault(s => s.StartTime == c.Start);
+                var isTaken = slotRow is not null && (slotRow.Status == CourtSlotStatus.Blocked || liveSlotIds.Contains(slotRow.Id));
+                var isBlocked = blocks.Any(b => b.StartTime < c.End && b.EndTime > c.Start);
+                var tooSoon = c.Start < now.AddMinutes(settings.MinNoticeMinutes);
+                var tooFar = c.Start > now.AddDays(settings.AdvanceBookingDays);
 
-            var price = ComputePrice(court, pricing, c.LocalStart, c.Start, minutes, now);
-            result.Add(new SlotDto(c.Start, c.End, price, !(isTaken || isBlocked || tooSoon || tooFar)));
+                var price = ComputePrice(court, pricing, c.LocalStart, c.Start, minutes, now);
+                resultForDate.Add(new SlotDto(c.Start, c.End, price, !(isTaken || isBlocked || tooSoon || tooFar)));
+            }
         }
         return result;
     }

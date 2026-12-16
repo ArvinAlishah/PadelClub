@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using PadelClub.Common;
 using PadelClub.Data;
 
 namespace PadelClub.Services;
 
 // مالک باشگاه (اجاره‌دهنده): درخواست، پروفایل، داشبورد و تأیید توسط ادمین
-public class RentalOwnerService(AppDbContext db, SlotService slots, TimeProvider time)
+public class RentalOwnerService(AppDbContext db, SlotService slots, TimeProvider time, ActiveUserCache activeUsers)
 {
     private static readonly CourtBookingStatus[] PaidStatuses =
         { CourtBookingStatus.Confirmed, CourtBookingStatus.CheckedIn, CourtBookingStatus.Completed };
@@ -131,6 +132,7 @@ public class RentalOwnerService(AppDbContext db, SlotService slots, TimeProvider
         Notifier.Add(db, profile.UserId, NotificationType.System, "تأیید اجاره‌دهنده",
             "درخواست شما تأیید شد. با نقش مالک باشگاه دوباره وارد شوید و باشگاه خود را بسازید");
         await db.SaveChangesAsync(ct);
+        activeUsers.Invalidate(profile.UserId);
         return ServiceResult.Done();
     }
 
@@ -146,6 +148,7 @@ public class RentalOwnerService(AppDbContext db, SlotService slots, TimeProvider
         profile.IsVerified = false;
         profile.User.TokenVersion++;
         await db.SaveChangesAsync(ct);
+        activeUsers.Invalidate(profile.UserId);
         return ServiceResult.Done();
     }
 

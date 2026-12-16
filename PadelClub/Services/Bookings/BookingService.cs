@@ -80,10 +80,13 @@ public class BookingService
         // تفسیری که دقیقاً روی یک اسلات موجود بنشیند انتخاب می‌شود و تفسیر UTC اولویت دارد (سازگاری با کلاینت قدیمی).
         DateTime start = default;
         SlotDto? chosen = null;
-        foreach (var candidate in StartCandidates(dto.StartTime, tz))
+        var candidates = StartCandidates(dto.StartTime, tz).ToList();
+        var candidateDates = candidates.Select(c => TimeZoneInfo.ConvertTimeFromUtc(c, tz).Date).Distinct().ToList();
+        var slotsByDate = await _slots.GetSlotsForDatesAsync(court, settings, tz, candidateDates, ct);
+        foreach (var candidate in candidates)
         {
             var localDate = TimeZoneInfo.ConvertTimeFromUtc(candidate, tz).Date;
-            var slots = await _slots.GetSlotsAsync(court, settings, tz, localDate, ct);
+            if (!slotsByDate.TryGetValue(localDate, out var slots)) continue;
             var slotMatch = slots.FirstOrDefault(s => s.StartTime == candidate && s.Available);
             if (slotMatch is null) continue;
             start = candidate;
@@ -674,10 +677,17 @@ public class BookingService
     public async Task<int> ExpireStaleAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
+        await using var gate = await DatabaseAppLock.AcquireInProcessAsync(ct);
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (!await DatabaseAppLock.TryAcquireTransactionAsync(_db, "padelclub:booking-expiry", ct))
+            return 0;
+
         var stale = await _db.CourtBookings
-            .Where(b => b.Status == CourtBookingStatus.PendingPayment && b.HoldExpiresAt <= now).Take(200).ToListAsync(ct);
+            .Where(b => b.Status == CourtBookingStatus.PendingPayment && b.HoldExpiresAt <= now)
+            .OrderBy(b => b.Id).Take(200).ToListAsync(ct);
         foreach (var b in stale) await ExpireInternalAsync(b, ct);
         if (stale.Count > 0) await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return stale.Count;
     }
 

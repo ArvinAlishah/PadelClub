@@ -6,6 +6,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using PadelClub.Common;
 using PadelClub.Controllers;
+using PadelClub.Data;
 using PadelClub.Dtos;
 using PadelClub.Entities;
 using PadelClub.Enums;
@@ -24,16 +25,47 @@ public sealed class NoopFileManager : IFileManager
 // رگرسیون رفع باگ: ثبت‌نام تکراری باید ۴۰۹ MOBILE_EXISTS بدهد، نه ۵۰۰
 public class RegistrationTests
 {
-    private static AuthController Controller(TestAppDbContext db)
+    private sealed class TempWebEnv : Microsoft.AspNetCore.Hosting.IWebHostEnvironment
+    {
+        public string WebRootPath { get; set; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "padel-uploads-" + Guid.NewGuid().ToString("N"));
+        public string ContentRootPath { get; set; } = System.IO.Path.GetTempPath();
+        public string ApplicationName { get; set; } = "Tests";
+        public string EnvironmentName { get; set; } = "Testing";
+        public Microsoft.Extensions.FileProviders.IFileProvider WebRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
+    private static AuthController Controller(TestAppDbContext db, IFileManager? files = null)
     {
         var tokens = new TokenService(Microsoft.Extensions.Options.Options.Create(new JwtOptions
         {
             Secret = "test-secret-key-that-is-long-enough-1234567890"
         }));
-        return new AuthController(db, tokens, new PasswordService(), new MemoryCache(new MemoryCacheOptions()), new NoopFileManager())
+        return new AuthController(db, tokens, new PasswordService(), new MemoryCache(new MemoryCacheOptions()), files ?? new NoopFileManager())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
+    }
+
+    [Fact]
+    public async Task Register_with_invalid_image_returns_400_invalid_image()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var cityId = await SeedCity(db);
+        var dto = Dto(cityId, "09121111112");
+        dto.Images = new List<IFormFile>
+        {
+            new FormFile(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("not an image")), 0, 12, "Images", "fake.jpg")
+        };
+
+        var result = await Controller(db, new FileManager(new TempWebEnv())).Register(dto, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        var problem = Assert.IsType<ProblemDetails>(Assert.IsType<ObjectResult>(result.Result).Value);
+        Assert.Equal("INVALID_IMAGE", problem.Extensions["code"]);
+        await using var check = fixture.Create();
+        Assert.False(await check.Users.AnyAsync(u => u.Mobile == "09121111112"));
     }
 
     private static RegisterDto Dto(int cityId, string mobile) => new()
@@ -108,7 +140,7 @@ public sealed class AdminUserGuardTests
             new Claim(ClaimTypes.NameIdentifier, actorId.ToString()),
             new Claim(ClaimTypes.Role, role)
         }, "test");
-        return new AdminUsersController(db)
+        return new AdminUsersController(db, new ActiveUserCache(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } }
         };
@@ -279,5 +311,72 @@ public sealed class WalletTopUpTests
         var row = await check.WalletTopUps.SingleAsync();
         Assert.Equal(TopUpStatus.Failed, row.Status);
         Assert.Null(row.Authority);
+    }
+}
+
+// رگرسیون M5: پذیرش هم‌تیمی و انصراف هم‌زمان نباید تیم را بعد از بازپرداخت Registered باقی بگذارد
+public sealed class TournamentRegistrationConcurrencyTests
+{
+    [Fact]
+    public async Task Concurrent_accept_and_withdraw_cannot_leave_team_registered_after_refund()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"padel-tournament-{Guid.NewGuid():N}.db");
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath};Default Timeout=30").Options;
+        try
+        {
+            int tournamentId, teamId, player1ProfileId, player2ProfileId;
+            const decimal entryFee = 500_000m;
+            await using (var setup = new TestAppDbContext(options))
+            {
+                await setup.Database.EnsureCreatedAsync();
+                var club = Seed.Club(setup, DateTime.UtcNow.AddDays(3).Date);
+                player1ProfileId = club.PlayerAProfileId;
+                player2ProfileId = club.PlayerBProfileId;
+                var player1User = await setup.PlayerProfiles.Where(p => p.Id == player1ProfileId).Select(p => p.UserId).FirstAsync();
+                setup.Wallets.Add(new Wallet { UserId = player1User, Balance = 1_000_000m, CreatedAt = DateTime.UtcNow, RowVersion = new byte[] { 1 } });
+                var tournament = new Tournament
+                {
+                    ClubId = club.ClubId, Title = "Concurrency Cup", Format = TournamentFormat.SingleElimination,
+                    Status = TournamentStatus.RegistrationOpen, StartDate = DateTime.UtcNow.AddDays(4),
+                    EndDate = DateTime.UtcNow.AddDays(5), RegistrationDeadline = DateTime.UtcNow.AddDays(2),
+                    EntryFee = entryFee, MaxTeams = 8, MinTeams = 2, CreatedAt = DateTime.UtcNow
+                };
+                setup.Tournaments.Add(tournament);
+                await setup.SaveChangesAsync();
+                tournamentId = tournament.Id;
+
+                var registration = new TournamentRegistrationService(setup,
+                    new TournamentFinanceService(setup, new WalletService(setup)), TimeProvider.System);
+                var registered = await registration.RegisterAsync(player1User, player1ProfileId, tournamentId,
+                    new TeamRegisterDto { PartnerPlayerProfileId = player2ProfileId }, CancellationToken.None);
+                Assert.True(registered.Ok);
+                teamId = registered.Value;
+            }
+
+            await using var dbAccept = new TestAppDbContext(options);
+            await using var dbWithdraw = new TestAppDbContext(options);
+            var acceptService = new TournamentRegistrationService(dbAccept,
+                new TournamentFinanceService(dbAccept, new WalletService(dbAccept)), TimeProvider.System);
+            var withdrawService = new TournamentRegistrationService(dbWithdraw,
+                new TournamentFinanceService(dbWithdraw, new WalletService(dbWithdraw)), TimeProvider.System);
+
+            var acceptTask = Task.Run(() => acceptService.RespondAsync(player2ProfileId, tournamentId, teamId, true, CancellationToken.None));
+            var withdrawTask = Task.Run(() => withdrawService.WithdrawAsync(player1ProfileId, tournamentId, teamId, CancellationToken.None));
+            var results = await Task.WhenAll(acceptTask, withdrawTask);
+
+            await using var check = new TestAppDbContext(options);
+            var team = await check.TournamentTeams.AsNoTracking().SingleAsync(x => x.Id == teamId);
+            var refundCount = await check.LedgerEntries.AsNoTracking()
+                .CountAsync(l => l.IdempotencyKey == $"refund:tournament-team:{teamId}");
+
+            Assert.Contains(results, r => r.Ok);
+            Assert.False(team.Status == TournamentTeamStatus.Registered && (refundCount > 0 || team.EntryFeePaid < entryFee),
+                "a team must never remain Registered after its entry fee was refunded");
+            Assert.True(refundCount <= 1, "entry fee must be refunded at most once");
+        }
+        finally
+        {
+            try { File.Delete(dbPath); } catch { }
+        }
     }
 }

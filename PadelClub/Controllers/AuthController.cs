@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using PadelClub.Common;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -140,6 +141,9 @@ public class AuthController : ApiControllerBase
             // رقابت دو ثبت‌نام هم‌زمان با یک شماره: ایندکس یکتا برنده را تعیین می‌کند
             if (ex is DbUpdateException dbError && DatabaseErrors.IsDuplicateMobile(dbError))
                 return Error(409, "MOBILE_EXISTS", "این شماره قبلاً ثبت‌نام کرده است");
+
+            if (ex is ArgumentException or SixLabors.ImageSharp.ImageFormatException)
+                return Error(400, "INVALID_IMAGE", "فایل تصویر ارسالی معتبر نیست");
 
             throw;
         }
@@ -377,6 +381,7 @@ public class AuthController : ApiControllerBase
         user.TokenVersion++;
 
         await Db.SaveChangesAsync(ct);
+        _cache.Remove(ActiveUserCache.Key(user.Id));
 
         var role = User.FindFirst(
             System.Security.Claims.ClaimTypes.Role
