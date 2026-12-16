@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using PadelClub.Common;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Distributed;
 using PadelClub.Data;
 using PadelClub.Services;
 using UserEntity = PadelClub.Entities.User;
@@ -22,14 +22,14 @@ public class AuthController : ApiControllerBase
 
     private readonly TokenService _tokens;
     private readonly PasswordService _passwords;
-    private readonly IMemoryCache _cache;
+    private readonly IDistributedCache _cache;
     private readonly IFileManager _fileManager;
 
     public AuthController(
         AppDbContext db,
         TokenService tokens,
         PasswordService passwords,
-        IMemoryCache cache,
+        IDistributedCache cache,
         IFileManager fileManager) : base(db)
     {
         _tokens = tokens;
@@ -220,10 +220,11 @@ public class AuthController : ApiControllerBase
             .Replace('+', '-')
             .Replace('/', '_');
 
-            _cache.Set(
+            await _cache.SetStringAsync(
                 TicketKey(ticket),
-                user.Id,
-                TicketLifetime
+                user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TicketLifetime },
+                ct
             );
 
             return new LoginResponse(
@@ -262,11 +263,13 @@ public class AuthController : ApiControllerBase
     {
         var key = TicketKey(dto.Ticket);
 
-        if (!_cache.TryGetValue(key, out int userId))
+        var rawUserId = await _cache.GetStringAsync(key, ct);
+        if (!int.TryParse(rawUserId, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var userId))
             return Error(401, "TICKET_INVALID",
                 "مهلت انتخاب نقش تمام شده؛ دوباره وارد شوید");
 
-        _cache.Remove(key);
+        await _cache.RemoveAsync(key, ct);
 
         var user = await Db.Users
             .FirstOrDefaultAsync(

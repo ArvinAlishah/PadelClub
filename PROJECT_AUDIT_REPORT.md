@@ -4,6 +4,19 @@
 
 ---
 
+## وضعیت نهایی رفع مشکلات (Final Resolution Status)
+
+**به‌روزرسانی ۲۰۲۶-۱۲-۱۶:** موارد 🔴 بحرانی (C1 تا C9)، تمام موارد 🟡 متوسط (M1 تا M13) و مورد 🟢 پیشنهادی S1 رفع و پیاده‌سازی شده‌اند. تست‌ها با `dotnet test` اجرا شدند: ۴۵ تست موفق، ۲ تست Skip از قبل موجود (وابسته به SQL Server)، ۰ تست ناموفق.
+
+| دسته | وضعیت | توضیح خلاصه |
+|---|---|---|
+| 🔴 C1–C9 | ✅ رفع شده | اعتبارسنجی JWT Secret از محیط، Fail-fast و جداسازی Sandbox/Development، اصلاح تأیید Mixed Payment، جداسازی HTTP از Transaction و Idempotency بازپرداخت، Persist-first کیف پول، محدودسازی اقدامات SuperAdmin، Migration اولیه EF Core، سرویس فایل‌های `/uploads` |
+| 🟡 M1–M13 | ✅ رفع شده | Rate Limit بر اساس IP و Forwarded Headers، CORS Policy، پاک‌سازی MatchId در لغو، جلوگیری از پرداخت فعال تکراری، تراکنش Serializable در Respond/Withdraw، قفل و تراکنش Workerها، کش ActiveUserCache، اصلاح خطای آپلود، بهینه‌سازی Queryهای Slot/Player، بازپرداخت جزئی با رهگیری مبلغ و Idempotency Key، حذف csproj زائد، استخراج منطق Matches/Bookings به سرویس و استفاده از `TimeProvider` |
+| 🟢 S1 | ✅ رفع شده | یکسان‌سازی پاسخ خطای Validation با `ApiBehaviorOptions.InvalidModelStateResponseFactory` و قالب `ProblemDetails` شامل `code: VALIDATION_ERROR` و `details` |
+| 🟢 S2–S8 | ⏳ باقی‌مانده | موارد پیشنهادی تکمیلی (OpenAPI، Structured Logging/Tracing، CI، تست Integration روی SQL Server، Outbox، Object Storage، OTP و Pagination) توسط درخواست‌های فعلی هدف‌گذاری نشده‌اند |
+
+---
+
 ## ۱. خلاصه وضعیت (Executive Summary)
 
 **آمار کلی مشکلات شناسایی‌شده: ۳۰ مورد**

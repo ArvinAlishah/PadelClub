@@ -1,6 +1,7 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -79,6 +80,7 @@ namespace PadelClub
 
             // ---------- سرویس‌ها ----------
             builder.Services.AddMemoryCache();
+            builder.Services.AddDistributedMemoryCache();
             builder.Services.AddSingleton<ActiveUserCache>();
 
             builder.Services.AddSingleton<TokenService>();
@@ -102,6 +104,8 @@ namespace PadelClub
             builder.Services.AddScoped<WalletService>();
             builder.Services.AddScoped<SlotService>();
             builder.Services.AddScoped<BookingService>();
+            builder.Services.AddScoped<BookingQueryService>();
+            builder.Services.AddScoped<MatchService>();
             builder.Services.AddScoped<OrderService>();
 
             // خانه، غرفه باشگاه، اجاره‌دهنده، بازیکن
@@ -135,6 +139,11 @@ namespace PadelClub
             {
                 o.Filters.Add<ActiveUserFilter>();
                 o.Filters.Add<ConcurrencyExceptionFilter>();
+            });
+            builder.Services.Configure<ApiBehaviorOptions>(o =>
+            {
+                o.InvalidModelStateResponseFactory = context =>
+                    new BadRequestObjectResult(ApiErrors.Validation(context));
             });
 
             // ---------- Swagger ----------

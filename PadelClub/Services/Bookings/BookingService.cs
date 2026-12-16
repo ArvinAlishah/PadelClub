@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Data;
@@ -33,10 +34,13 @@ public class BookingService
     private readonly SlotService _slots;
     private readonly WalletService _wallets;
     private readonly PaymentService _payments;
+    private readonly TimeProvider _timeProvider;
 
-    public BookingService(AppDbContext db, SlotService slots, WalletService wallets, PaymentService payments)
+    public BookingService(AppDbContext db, SlotService slots, WalletService wallets, PaymentService payments,
+        TimeProvider? timeProvider = null)
     {
         _db = db; _slots = slots; _wallets = wallets; _payments = payments;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     // =====================================================================
@@ -68,7 +72,7 @@ public class BookingService
 
     public async Task<ServiceResult<int>> CreateAsync(int profileId, BookingCreateDto dto, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var court = await _slots.GetBookableCourtAsync(dto.CourtId, ct);
         if (court is null) return ServiceResult<int>.Fail(404, "COURT_NOT_FOUND", "زمین پیدا نشد");
@@ -249,7 +253,7 @@ public class BookingService
     // =====================================================================
     public async Task<ServiceResult<PayResultDto>> PayAsync(int userId, int profileId, int bookingId, PayDto dto, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         int gatewayPaymentId;
         int? walletPaymentId = null;
         decimal walletPortion;
@@ -417,7 +421,7 @@ public class BookingService
     // =====================================================================
     public async Task<ServiceResult<PayResultDto>> PayMatchShareAsync(int userId, int profileId, int matchId, PayDto dto, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         int gatewayPaymentId;
         int? walletPaymentId = null;
         decimal walletPortion;
@@ -563,7 +567,7 @@ public class BookingService
     // =====================================================================
     public async Task OnBookingPaymentVerifiedAsync(Payment payment, string? refId, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var participant = await _db.BookingParticipants.FirstAsync(p => p.Id == payment.BookingParticipantId, ct);
         var booking = await _db.CourtBookings.Include(b => b.Participants).FirstAsync(b => b.Id == participant.CourtBookingId, ct);
         var userId = await _db.PlayerProfiles.Where(p => p.Id == participant.PlayerProfileId).Select(p => p.UserId).FirstAsync(ct);
@@ -600,7 +604,7 @@ public class BookingService
 
     public async Task OnMatchPaymentVerifiedAsync(MatchPayment payment, string? refId, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var participant = await _db.MatchParticipants.FirstAsync(p => p.Id == payment.MatchParticipantId, ct);
         var match = await _db.Matches.Include(m => m.Participants).Include(m => m.CourtBooking).FirstAsync(m => m.Id == participant.MatchId, ct);
         var userId = await _db.PlayerProfiles.Where(p => p.Id == participant.PlayerProfileId).Select(p => p.UserId).FirstAsync(ct);
@@ -676,7 +680,7 @@ public class BookingService
     // =====================================================================
     public async Task<int> ExpireStaleAsync(CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var gate = await DatabaseAppLock.AcquireInProcessAsync(ct);
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (!await DatabaseAppLock.TryAcquireTransactionAsync(_db, "padelclub:booking-expiry", ct))
@@ -694,7 +698,7 @@ public class BookingService
     // رزروهای تمام‌شده Completed می‌شوند (و امکان ثبت نظر باز می‌شود)
     public async Task<int> CompleteFinishedAsync(CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var done = await _db.CourtBookings
             .Where(b => (b.Status == CourtBookingStatus.Confirmed || b.Status == CourtBookingStatus.CheckedIn)
                         && b.CourtTimeSlot.EndTime <= now).Take(500).ToListAsync(ct);
@@ -712,7 +716,7 @@ public class BookingService
 
     private async Task ExpireInternalAsync(CourtBooking booking, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         var from = booking.Status;
 
         // بخش‌های پرداخت‌شده (مثلا کیف پول) کامل برمی‌گردد
@@ -739,7 +743,7 @@ public class BookingService
     // =====================================================================
     public async Task<ServiceResult<decimal>> CancelAsync(int bookingId, int actorUserId, int? actorProfileId, CancelActor actor, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
         var booking = await _db.CourtBookings.Include(b => b.CourtTimeSlot).FirstOrDefaultAsync(b => b.Id == bookingId, ct);
@@ -819,7 +823,8 @@ public class BookingService
         var total = 0m;
 
         var payments = await _db.Payments
-            .Where(p => p.BookingParticipant.CourtBookingId == booking.Id && p.Status == PaymentStatus.Successful)
+            .Where(p => p.BookingParticipant.CourtBookingId == booking.Id
+                && (p.Status == PaymentStatus.Successful || p.Status == PaymentStatus.PartiallyRefunded))
             .Select(p => new { Payment = p, p.BookingParticipantId, UserId = p.BookingParticipant.PlayerProfile.UserId })
             .ToListAsync(ct);
         foreach (var x in payments)
@@ -845,7 +850,7 @@ public class BookingService
                 {
                     CourtBookingId = booking.Id, Amount = amount, RefundPercent = percent, Reason = reason,
                     Destination = RefundDestination.Wallet, Status = RefundStatus.Completed,
-                    CreatedAt = DateTime.UtcNow, ProcessedAt = DateTime.UtcNow
+                    CreatedAt = _timeProvider.GetUtcNow().UtcDateTime, ProcessedAt = _timeProvider.GetUtcNow().UtcDateTime
                 });
                 Notifier.Add(_db, x.UserId, NotificationType.Refund, "بازپرداخت", $"{amount:N0} تومان به کیف پول شما برگشت");
                 total += amount;
@@ -856,19 +861,31 @@ public class BookingService
 
     private async Task<decimal> RefundSingleAsync(int bookingId, int participantId, Payment payment, int userId, decimal percent, RefundReason reason, CancellationToken ct)
     {
-        var amount = decimal.Floor(payment.Amount * percent / 100m);
+        var targetRefunded = Math.Min(payment.Amount, decimal.Floor(payment.Amount * percent / 100m));
+        if (targetRefunded <= 0) return 0m;
+
+        var alreadyRefunded = await _db.Refunds
+            .Where(r => r.PaymentId == payment.Id && r.Status == RefundStatus.Completed)
+            .SumAsync(r => (decimal?)r.Amount, ct) ?? 0m;
+        var amount = targetRefunded - alreadyRefunded;
         if (amount <= 0) return 0m;
+
+        var totalRefunded = alreadyRefunded + amount;
+        var idempotencyKey = $"refund:payment:{payment.Id}:{totalRefunded.ToString("0.####", CultureInfo.InvariantCulture)}";
 
         var wallet = await _wallets.GetOrCreateAsync(userId, ct);
         if (!await _wallets.CreditOnceAsync(wallet, amount, LedgerEntryType.Refund, "Payment", payment.Id,
-                $"refund:payment:{payment.Id}", "بازپرداخت رزرو", ct)) return 0m;
+                idempotencyKey, "بازپرداخت رزرو", ct)) return 0m;
 
-        payment.Status = PaymentStatus.Refunded;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        payment.Status = totalRefunded >= payment.Amount
+            ? PaymentStatus.Refunded
+            : PaymentStatus.PartiallyRefunded;
         _db.Refunds.Add(new Refund
         {
             CourtBookingId = bookingId, BookingParticipantId = participantId, PaymentId = payment.Id, Amount = amount,
             RefundPercent = percent, Reason = reason, Destination = RefundDestination.Wallet, Status = RefundStatus.Completed,
-            CreatedAt = DateTime.UtcNow, ProcessedAt = DateTime.UtcNow
+            CreatedAt = now, ProcessedAt = now
         });
         Notifier.Add(_db, userId, NotificationType.Refund, "بازپرداخت", $"{amount:N0} تومان به کیف پول شما برگشت");
         return amount;

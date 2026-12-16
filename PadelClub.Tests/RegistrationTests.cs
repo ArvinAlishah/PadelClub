@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using PadelClub.Common;
@@ -41,7 +42,7 @@ public class RegistrationTests
         {
             Secret = "test-secret-key-that-is-long-enough-1234567890"
         }));
-        return new AuthController(db, tokens, new PasswordService(), new MemoryCache(new MemoryCacheOptions()), files ?? new NoopFileManager())
+        return new AuthController(db, tokens, new PasswordService(), new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), files ?? new NoopFileManager())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
