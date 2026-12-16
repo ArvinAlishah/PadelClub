@@ -193,12 +193,25 @@ public class ClubsController : ApiControllerBase
         if (!Allowed[club.Status].Contains(to))
             return Error(409, "INVALID_STATE_TRANSITION", $"انتقال از {club.Status} به {to} مجاز نیست");
 
+        var fromStatus = club.Status;
         Db.ClubStatusHistories.Add(new ClubStatusHistory
         {
-            ClubId = club.Id, FromStatus = club.Status, ToStatus = to,
+            ClubId = club.Id, FromStatus = fromStatus, ToStatus = to,
             ChangedByUserId = CurrentUserId, Reason = reason, CreatedAt = DateTime.UtcNow
         });
         club.Status = to;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "club.status",
+            EntityType = "Club",
+            EntityId = club.Id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { status = (int)fromStatus }),
+            NewValuesJson = AuditLogFactory.Json(new { status = (int)to, reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }

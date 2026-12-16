@@ -56,6 +56,17 @@ public class AdminUsersController : ApiControllerBase
         else link.IsActive = true;
 
         user.TokenVersion++;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.role.add",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            NewValuesJson = AuditLogFactory.Json(new { role = role.DisplayName }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         _activeUsers.Invalidate(id);
         return NoContent();
@@ -80,6 +91,17 @@ public class AdminUsersController : ApiControllerBase
 
         target.IsActive = false;
         user.TokenVersion++;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.role.remove",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { role = target.Role.DisplayName }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         _activeUsers.Invalidate(id);
         return NoContent();
@@ -138,10 +160,13 @@ public class AdminUsersController : ApiControllerBase
         Db.AuditLogs.Add(new AuditLog
         {
             UserId = CurrentUserId,
-            Action = "AdminUser.Deactivate",
+            Action = "user.deactivate",
             EntityType = "User",
             EntityId = id.ToString(),
-            NewValuesJson = dto?.Reason,
+            OldValuesJson = AuditLogFactory.Json(new { isActive = true }),
+            NewValuesJson = AuditLogFactory.Json(new { isActive = false, reason = dto?.Reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
             CreatedAt = DateTime.UtcNow,
         });
         await Db.SaveChangesAsync(ct);
@@ -163,10 +188,13 @@ public class AdminUsersController : ApiControllerBase
         Db.AuditLogs.Add(new AuditLog
         {
             UserId = CurrentUserId,
-            Action = "AdminUser.Activate",
+            Action = "user.activate",
             EntityType = "User",
             EntityId = id.ToString(),
-            NewValuesJson = dto?.Reason,
+            OldValuesJson = AuditLogFactory.Json(new { isActive = false }),
+            NewValuesJson = AuditLogFactory.Json(new { isActive = true, reason = dto?.Reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
             CreatedAt = DateTime.UtcNow,
         });
         await Db.SaveChangesAsync(ct);

@@ -100,6 +100,8 @@ public class AppDbContext : DbContext
     public DbSet<Wallet> Wallets => Set<Wallet>();
     public DbSet<WalletTopUp> WalletTopUps => Set<WalletTopUp>();
     public DbSet<WithdrawalRequest> WithdrawalRequests => Set<WithdrawalRequest>();
+    public DbSet<HomeSlide> HomeSlides => Set<HomeSlide>();
+    public DbSet<Feedback> Feedbacks => Set<Feedback>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
