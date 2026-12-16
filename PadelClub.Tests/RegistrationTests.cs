@@ -166,14 +166,14 @@ public sealed class AdminUserGuardTests
         await using var db = fixture.Create();
         var (actorId, targetId) = await SeedActorAndTarget(db);
 
-        var deactivate = await Controller(db, actorId, AppRoles.Admin).Deactivate(targetId, CancellationToken.None);
+        var deactivate = await Controller(db, actorId, AppRoles.Admin).Deactivate(targetId, null, CancellationToken.None);
         Assert.Equal(403, Assert.IsType<ObjectResult>(deactivate).StatusCode);
 
         var target = await db.Users.FirstAsync(u => u.Id == targetId);
         target.IsActive = false;
         await db.SaveChangesAsync();
 
-        var activate = await Controller(db, actorId, AppRoles.Admin).Activate(targetId, CancellationToken.None);
+        var activate = await Controller(db, actorId, AppRoles.Admin).Activate(targetId, null, CancellationToken.None);
         Assert.Equal(403, Assert.IsType<ObjectResult>(activate).StatusCode);
 
         await using var check = fixture.Create();
@@ -211,7 +211,7 @@ public sealed class AdminUserGuardTests
         db.UserRoles.Add(new UserRoleEntity { UserId = admin.Id, RoleId = 5 });
         await db.SaveChangesAsync();
 
-        var result = await Controller(db, superAdmin.Id, AppRoles.SuperAdmin).Deactivate(admin.Id, CancellationToken.None);
+        var result = await Controller(db, superAdmin.Id, AppRoles.SuperAdmin).Deactivate(admin.Id, null, CancellationToken.None);
 
         Assert.IsType<NoContentResult>(result);
         await using var check = fixture.Create();

@@ -10,6 +10,10 @@ public class PlayerProfile : BaseEntity
 
     public PlayerSkillLevel? SkillLevel { get; set; }
 
+    public DominantHand? DominantHand { get; set; }
+
+    public PreferredSide? PreferredSide { get; set; }
+
     public PlayerStatusEnum Status { get; set; }
 
     // میانگین امتیاز هم‌بازی‌ها (از MatchPlayerRating) - هنگام ثبت امتیاز به‌روز می‌شود

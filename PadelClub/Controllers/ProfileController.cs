@@ -16,7 +16,7 @@ public class ProfileController : ApiControllerBase
         var dto = await Db.PlayerProfiles.AsNoTracking().Where(p => p.Id == profileId)
             .Select(p => new ProfileDto(p.UserId, p.User.Mobile, p.User.Name, p.User.LastName, p.User.Email,
                 p.User.Gender, p.User.CityId, p.User.ProvinceId, p.Id, p.Description, p.AvatarUrl,
-                p.SkillLevel, p.Status))
+                p.SkillLevel, p.DominantHand, p.PreferredSide, p.Status))
             .FirstAsync(ct);
         return dto;
     }
@@ -44,9 +44,19 @@ public class ProfileController : ApiControllerBase
         profile.Description = dto.Description;
         profile.AvatarUrl = dto.AvatarUrl;
         profile.SkillLevel = dto.SkillLevel;
+        profile.DominantHand = dto.DominantHand;
+        profile.PreferredSide = dto.PreferredSide;
         profile.Status = dto.Status;
 
         await Db.SaveChangesAsync(ct);
         return NoContent();
+    }
+
+    [HttpGet("stats")]
+    public async Task<IActionResult> Stats(CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var stats = await MatchStats.BuildAsync(Db, profileId, ct);
+        return Ok(stats);
     }
 }

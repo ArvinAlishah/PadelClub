@@ -359,6 +359,25 @@ public class AuthController : ApiControllerBase
         );
     }
 
+    // ---------- Logout All ----------
+
+    // با افزایش TokenVersion همه‌ی توکن‌های صادرشده بی‌اعتبار می‌شوند
+    [HttpPost("logout-all")]
+    public async Task<IActionResult> LogoutAll(
+        CancellationToken ct)
+    {
+        var uid = CurrentUserId;
+
+        var affected = await Db.Users
+            .Where(u => u.Id == uid)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1), ct);
+
+        if (affected > 0)
+            _cache.Remove(ActiveUserCache.Key(uid));
+
+        return NoContent();
+    }
+
     // ---------- Change Password ----------
 
     [HttpPost("change-password")]

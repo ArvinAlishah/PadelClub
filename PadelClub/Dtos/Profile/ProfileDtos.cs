@@ -6,7 +6,7 @@ namespace PadelClub.Dtos;
 public record ProfileDto(
     int UserId, string Mobile, string Name, string LastName, string? Email, GenderEnum Gender,
     int CityId, int ProvinceId, int PlayerProfileId, string? Description, string? AvatarUrl,
-    PlayerSkillLevel? SkillLevel, PlayerStatusEnum Status);
+    PlayerSkillLevel? SkillLevel, DominantHand? DominantHand, PreferredSide? PreferredSide, PlayerStatusEnum Status);
 
 public sealed class ProfileUpdateDto
 {
@@ -18,5 +18,7 @@ public sealed class ProfileUpdateDto
     [MaxLength(2000)] public string? Description { get; set; }
     [MaxLength(1000)] public string? AvatarUrl { get; set; }
     public PlayerSkillLevel? SkillLevel { get; set; }
+    public DominantHand? DominantHand { get; set; }
+    public PreferredSide? PreferredSide { get; set; }
     public PlayerStatusEnum Status { get; set; }
 }

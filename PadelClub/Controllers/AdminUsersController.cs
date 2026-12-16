@@ -85,8 +85,44 @@ public class AdminUsersController : ApiControllerBase
         return NoContent();
     }
 
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetOverview(int id, CancellationToken ct)
+    {
+        var user = await Db.Users.AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new
+            {
+                u.Id, u.Mobile, u.Name, u.LastName, u.Email, u.IsActive, u.LastLoginAt,
+                Roles = u.UserRoles.Where(r => r.IsActive).Select(r => r.Role.DisplayName).ToList(),
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (user is null) return NotFound();
+
+        var playerProfileId = await Db.PlayerProfiles.AsNoTracking()
+            .Where(p => p.UserId == id && p.IsActive)
+            .Select(p => (int?)p.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var bookings = playerProfileId is null
+            ? 0
+            : await Db.CourtBookings.CountAsync(b => b.BookerPlayerProfileId == playerProfileId, ct);
+
+        var isCoach = user.Roles.Contains(AppRoles.Coach);
+
+        var stats = playerProfileId is null
+            ? null
+            : await MatchStats.BuildAsync(Db, playerProfileId.Value, ct);
+
+        return Ok(new
+        {
+            user.Id, user.Mobile, user.Name, user.LastName, user.Email, user.IsActive, user.LastLoginAt,
+            user.Roles, Bookings = bookings, IsCoach = isCoach, Stats = stats,
+        });
+    }
+
     [HttpPost("{id:int}/deactivate")]
-    public async Task<IActionResult> Deactivate(int id, CancellationToken ct)
+    public async Task<IActionResult> Deactivate(int id, [FromBody] UserActionDto? dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
@@ -98,11 +134,22 @@ public class AdminUsersController : ApiControllerBase
         user.TokenVersion++;
         await Db.SaveChangesAsync(ct);
         _activeUsers.Invalidate(id);
+
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "AdminUser.Deactivate",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            NewValuesJson = dto?.Reason,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
     [HttpPost("{id:int}/activate")]
-    public async Task<IActionResult> Activate(int id, CancellationToken ct)
+    public async Task<IActionResult> Activate(int id, [FromBody] UserActionDto? dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
@@ -112,8 +159,21 @@ public class AdminUsersController : ApiControllerBase
         user.IsActive = true;
         await Db.SaveChangesAsync(ct);
         _activeUsers.Invalidate(id);
+
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "AdminUser.Activate",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            NewValuesJson = dto?.Reason,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await Db.SaveChangesAsync(ct);
         return NoContent();
     }
+
+    public record UserActionDto(string? Reason);
 
     private Task<bool> TargetHasPrivilegedRoleAsync(int userId, CancellationToken ct)
         => Db.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userId && r.IsActive

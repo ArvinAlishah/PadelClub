@@ -2337,6 +2337,112 @@ namespace PadelClub.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.MatchResult", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsVoided")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MatchId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("VoidedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WinnerTeam")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchId")
+                        .IsUnique();
+
+                    b.HasIndex("MatchId", "IsVoided");
+
+                    b.ToTable("MatchResults", (string)null);
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.MatchResultPlayer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsWinner")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MatchResultId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Team")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerProfileId");
+
+                    b.HasIndex("MatchResultId", "PlayerProfileId")
+                        .IsUnique();
+
+                    b.ToTable("MatchResultPlayers", (string)null);
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.MatchResultSet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MatchResultId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamA")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeamB")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchResultId", "SortOrder");
+
+                    b.ToTable("MatchResultSets", (string)null);
+                });
+
             modelBuilder.Entity("PadelClub.Entities.MatchRule", b =>
                 {
                     b.Property<int>("Id")
@@ -2994,8 +3100,14 @@ namespace PadelClub.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<int?>("DominantHand")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("PreferredSide")
+                        .HasColumnType("int");
 
                     b.PrimitiveCollection<string>("ProfileImage")
                         .HasColumnType("nvarchar(max)");
@@ -4871,6 +4983,47 @@ namespace PadelClub.Migrations
                     b.Navigation("RaterPlayerProfile");
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.MatchResult", b =>
+                {
+                    b.HasOne("PadelClub.Entities.Match", "Match")
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Match");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.MatchResultPlayer", b =>
+                {
+                    b.HasOne("PadelClub.Entities.MatchResult", "MatchResult")
+                        .WithMany("Players")
+                        .HasForeignKey("MatchResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "PlayerProfile")
+                        .WithMany()
+                        .HasForeignKey("PlayerProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MatchResult");
+
+                    b.Navigation("PlayerProfile");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.MatchResultSet", b =>
+                {
+                    b.HasOne("PadelClub.Entities.MatchResult", "MatchResult")
+                        .WithMany("Sets")
+                        .HasForeignKey("MatchResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MatchResult");
+                });
+
             modelBuilder.Entity("PadelClub.Entities.MatchRule", b =>
                 {
                     b.HasOne("PadelClub.Entities.Match", "Match")
@@ -5557,6 +5710,13 @@ namespace PadelClub.Migrations
             modelBuilder.Entity("PadelClub.Entities.MatchParticipant", b =>
                 {
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.MatchResult", b =>
+                {
+                    b.Navigation("Players");
+
+                    b.Navigation("Sets");
                 });
 
             modelBuilder.Entity("PadelClub.Entities.Order", b =>

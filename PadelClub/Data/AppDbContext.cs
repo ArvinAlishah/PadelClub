@@ -61,6 +61,9 @@ public class AppDbContext : DbContext
     public DbSet<MatchParticipant> MatchParticipants => Set<MatchParticipant>();
     public DbSet<MatchPayment> MatchPayments => Set<MatchPayment>();
     public DbSet<MatchPlayerRating> MatchPlayerRatings => Set<MatchPlayerRating>();
+    public DbSet<MatchResult> MatchResults => Set<MatchResult>();
+    public DbSet<MatchResultPlayer> MatchResultPlayers => Set<MatchResultPlayer>();
+    public DbSet<MatchResultSet> MatchResultSets => Set<MatchResultSet>();
     public DbSet<MatchRule> MatchRules => Set<MatchRule>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
