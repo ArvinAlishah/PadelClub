@@ -87,38 +87,37 @@ public class MatchService
 
     public async Task<MatchDetailDto?> GetAsync(int me, int id, bool isAdmin, CancellationToken ct)
     {
-        var meta = await _db.Matches.AsNoTracking().Where(m => m.Id == id && m.IsActive)
-            .Select(m => new
-            {
-                m.Visibility, m.CreatorPlayerProfileId,
-                IsParticipant = m.Participants.Any(p => p.PlayerProfileId == me)
-            }).FirstOrDefaultAsync(ct);
-        if (meta is null) return null;
+        var match = await _db.Matches.AsNoTracking()
+            .Include(m => m.Rule)
+            .Include(m => m.Participants).ThenInclude(p => p.PlayerProfile).ThenInclude(p => p.User)
+            .FirstOrDefaultAsync(m => m.Id == id && m.IsActive, ct);
+        if (match is null) return null;
 
-        var isCreator = meta.CreatorPlayerProfileId == me;
-        if (meta.Visibility == MatchVisibility.Private && !isCreator && !meta.IsParticipant && !isAdmin)
+        var isCreator = match.CreatorPlayerProfileId == me;
+        var isParticipant = match.Participants.Any(p => p.PlayerProfileId == me);
+        if (match.Visibility == MatchVisibility.Private && !isCreator && !isParticipant && !isAdmin)
             return null;
 
-        return await _db.Matches.AsNoTracking().Where(m => m.Id == id)
-            .Select(m => new MatchDetailDto(m.Id, m.Title, m.Description, m.Visibility, m.JoinMode, m.UnfilledPolicy,
-                m.CostSplitType, m.TotalCost, m.RequiredPlayersCount, m.MinPlayers, m.MaxPlayers,
-                m.MaxPlayers < 1 + m.RequiredPlayersCount ? m.MaxPlayers : 1 + m.RequiredPlayersCount, m.Status,
-                m.RegistrationDeadline, m.PaymentDeadline, m.PreferredStartAt, m.PreferredEndAt, m.CityId, m.ClubId,
-                m.CreatorPlayerProfileId,
-                m.Rule == null ? null : new MatchRuleDto
-                {
-                    MinAge = m.Rule.MinAge, MaxAge = m.Rule.MaxAge, RequiredGender = m.Rule.RequiredGender,
-                    MinSkillLevel = m.Rule.MinSkillLevel, MaxSkillLevel = m.Rule.MaxSkillLevel,
-                    Description = m.Rule.Description
-                },
-                // سازنده همه را می‌بیند؛ بقیه فقط تأییدشده‌ها و خودشان را
-                m.Participants.Where(p => p.Status == MatchParticipantStatus.Accepted
-                        || p.PlayerProfileId == me || m.CreatorPlayerProfileId == me)
-                    .OrderBy(p => p.JoinedAt)
-                    .Select(p => new MatchParticipantDto(p.Id, p.PlayerProfileId,
-                        p.PlayerProfile.User.Name + " " + p.PlayerProfile.User.LastName,
-                        p.PlayerProfile.AvatarUrl, p.Status, p.JoinedAt)).ToList()))
-            .FirstAsync(ct);
+        var participants = match.Participants
+            .Where(p => p.Status == MatchParticipantStatus.Accepted || p.PlayerProfileId == me || isCreator)
+            .OrderBy(p => p.JoinedAt)
+            .Select(p => new MatchParticipantDto(p.Id, p.PlayerProfileId,
+                p.PlayerProfile.User.Name + " " + p.PlayerProfile.User.LastName,
+                p.PlayerProfile.AvatarUrl, p.Status, p.JoinedAt))
+            .ToList();
+
+        var rule = match.Rule is null ? null : new MatchRuleDto
+        {
+            MinAge = match.Rule.MinAge, MaxAge = match.Rule.MaxAge, RequiredGender = match.Rule.RequiredGender,
+            MinSkillLevel = match.Rule.MinSkillLevel, MaxSkillLevel = match.Rule.MaxSkillLevel,
+            Description = match.Rule.Description
+        };
+
+        return new MatchDetailDto(match.Id, match.Title, match.Description, match.Visibility, match.JoinMode,
+            match.UnfilledPolicy, match.CostSplitType, match.TotalCost, match.RequiredPlayersCount, match.MinPlayers,
+            match.MaxPlayers, Capacity(match), match.Status, match.RegistrationDeadline, match.PaymentDeadline,
+            match.PreferredStartAt, match.PreferredEndAt, match.CityId, match.ClubId, match.CreatorPlayerProfileId,
+            rule, participants);
     }
 
     public async Task<ServiceResult<MatchDetailDto>> CreateAsync(int me, MatchUpsertDto dto, CancellationToken ct)

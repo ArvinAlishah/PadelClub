@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -159,4 +160,74 @@ public class MaintainabilityTests
         Assert.Equal(now, booking.CreatedAt);
         Assert.Equal(now.AddMinutes(BookingService.HoldMinutes), booking.HoldExpiresAt);
     }
+
+    [Fact]
+    public async Task Matches_controller_join_persists_participant_through_match_service()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var seed = Seed.Club(db, DateTime.UtcNow.AddDays(5).Date);
+        var cityId = await db.Clubs.Where(c => c.Id == seed.ClubId).Select(c => c.CityId).SingleAsync();
+        var userBId = await db.PlayerProfiles.Where(p => p.Id == seed.PlayerBProfileId).Select(p => p.UserId).SingleAsync();
+
+        var service = new MatchService(db, TimeProvider.System);
+        var created = await service.CreateAsync(seed.PlayerAProfileId, new MatchUpsertDto
+        {
+            Title = "Test match", CityId = cityId, PreferredStartAt = DateTime.UtcNow.AddDays(1)
+        }, CancellationToken.None);
+        Assert.True(created.Ok, $"unexpected failure: {created.Status} {created.Code}");
+
+        var controller = new MatchesController(db, service)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Claims(userBId) } }
+        };
+        var result = await controller.Join(created.Value!.Id, CancellationToken.None);
+        Assert.IsType<OkObjectResult>(result);
+
+        var participant = await db.MatchParticipants.SingleAsync(p => p.MatchId == created.Value.Id
+            && p.PlayerProfileId == seed.PlayerBProfileId);
+        Assert.Equal(MatchParticipantStatus.Accepted, participant.Status);
+    }
+
+    [Fact]
+    public async Task Bookings_controller_check_in_persists_status_and_history()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var seed = Seed.Club(db, DateTime.UtcNow.Date);
+        var now = DateTime.UtcNow;
+        var slot = new CourtTimeSlot
+        {
+            CourtId = seed.CourtId, StartTime = now.AddMinutes(10), EndTime = now.AddMinutes(70),
+            Status = CourtSlotStatus.Booked
+        };
+        db.CourtTimeSlots.Add(slot);
+        await db.SaveChangesAsync();
+        var booking = new CourtBooking
+        {
+            CourtTimeSlotId = slot.Id, BookerPlayerProfileId = seed.PlayerAProfileId,
+            PaymentMode = BookingPaymentMode.FullPayment, Status = CourtBookingStatus.Confirmed,
+            TotalPrice = 1_000_000m, MinimumRequiredPayment = 500_000m, CreatedAt = now, ConfirmedAt = now
+        };
+        db.CourtBookings.Add(booking);
+        await db.SaveChangesAsync();
+        var ownerUserId = await db.Users.Where(u => u.Mobile == "09120000000").Select(u => u.Id).SingleAsync();
+
+        var controller = new BookingsController(db, fixture.Bookings(db),
+            new BookingQueryService(db, TimeProvider.System), new SlotService(db))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Claims(ownerUserId) } }
+        };
+        var result = await controller.CheckIn(booking.Id, CancellationToken.None);
+
+        Assert.IsType<NoContentResult>(result);
+        var saved = await db.CourtBookings.SingleAsync(b => b.Id == booking.Id);
+        Assert.Equal(CourtBookingStatus.CheckedIn, saved.Status);
+        Assert.True(await db.BookingCheckIns.AnyAsync(c => c.CourtBookingId == booking.Id));
+        Assert.True(await db.BookingStatusHistories.AnyAsync(h => h.CourtBookingId == booking.Id
+            && h.ToStatus == CourtBookingStatus.CheckedIn));
+    }
+
+    private static ClaimsPrincipal Claims(int userId)
+        => new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, "Test"));
 }
