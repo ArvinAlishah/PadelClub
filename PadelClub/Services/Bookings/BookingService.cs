@@ -23,6 +23,7 @@ public class BookingService
 {
     public const int HoldMinutes = 10;
     public const int GatewayHoldCapMinutes = 20;          // سقف زمانی Hold هنگام باز بودن درگاه
+    public const int PendingPaymentActiveMinutes = PaymentReconciliationService.StaleMinutes;
     public const decimal DefaultCommissionPercent = 10m;  // اگر CommissionRule نبود
     public const int ClubCancelScore = -10;
 
@@ -246,70 +247,131 @@ public class BookingService
     public async Task<ServiceResult<PayResultDto>> PayAsync(int userId, int profileId, int bookingId, PayDto dto, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        int gatewayPaymentId;
+        int? walletPaymentId = null;
+        decimal walletPortion;
+        decimal gatewayPortion;
 
-        var booking = await _db.CourtBookings.Include(b => b.Participants)
-            .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
-        if (booking is null || booking.BookerPlayerProfileId != profileId)
-            return ServiceResult<PayResultDto>.Fail(404, "BOOKING_NOT_FOUND", "رزرو پیدا نشد");
-
-        if (booking.Status == CourtBookingStatus.PendingPayment && booking.HoldExpiresAt <= now)
+        // تراکنش کوتاه اول: اعتبارسنجی، کسر کیف پول و ثبت پرداخت درگاه در وضعیت Pending
+        await using (var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
         {
-            await ExpireInternalAsync(booking, ct);
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return ServiceResult<PayResultDto>.Fail(409, "HOLD_EXPIRED", "مهلت پرداخت تمام شده است");
-        }
-        if (booking.Status is not (CourtBookingStatus.PendingPayment or CourtBookingStatus.Confirmed))
-            return ServiceResult<PayResultDto>.Fail(409, "INVALID_STATE", "این رزرو قابل پرداخت نیست");
+            var booking = await _db.CourtBookings.Include(b => b.Participants)
+                .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
+            if (booking is null || booking.BookerPlayerProfileId != profileId)
+                return ServiceResult<PayResultDto>.Fail(404, "BOOKING_NOT_FOUND", "رزرو پیدا نشد");
 
-        var participant = booking.Participants.First(p => p.PlayerProfileId == profileId);
-        var paid = await _db.Payments.Where(p => p.BookingParticipantId == participant.Id && p.Status == PaymentStatus.Successful)
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
-
-        var remaining = participant.ShareAmount - paid;
-        if (remaining <= 0) return ServiceResult<PayResultDto>.Fail(409, "ALREADY_PAID", "سهم شما کامل پرداخت شده است");
-
-        var needed = booking.Status == CourtBookingStatus.PendingPayment ? Max(booking.MinimumRequiredPayment - paid, 0) : remaining;
-        var amount = dto.Amount ?? (needed > 0 ? needed : remaining);
-        if (amount <= 0 || amount > remaining)
-            return ServiceResult<PayResultDto>.Fail(400, "INVALID_AMOUNT", "مبلغ معتبر نیست");
-
-        var plan = await PlanChargeAsync(userId, amount, dto, ct);
-        if (!plan.Ok) return ServiceResult<PayResultDto>.Fail(plan.Status, plan.Code!, plan.Message!);
-
-        string? redirect = null; int? paymentId = null;
-        var paidNow = 0m;
-
-        // بخش کیف پول: فوری و موفق
-        if (plan.Value!.Wallet > 0)
-        {
-            var wallet = await _wallets.GetOrCreateAsync(userId, ct);
-            if (!_wallets.TryDebit(wallet, plan.Value!.Wallet, LedgerEntryType.BookingPayment, "CourtBooking", booking.Id, null, "پرداخت رزرو"))
-                return ServiceResult<PayResultDto>.Fail(402, "INSUFFICIENT_BALANCE", "موجودی کیف پول کافی نیست");
-
-            _db.Payments.Add(new Payment
+            if (booking.Status == CourtBookingStatus.PendingPayment && booking.HoldExpiresAt <= now)
             {
-                BookingParticipantId = participant.Id, Amount = plan.Value!.Wallet, Gateway = "Wallet",
-                TrackingCode = PaymentService.NewTrackingCode(), Status = PaymentStatus.Successful, CreatedAt = now, PaidAt = now
-            });
-            paidNow = plan.Value!.Wallet;
-        }
+                await ExpireInternalAsync(booking, ct);
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return ServiceResult<PayResultDto>.Fail(409, "HOLD_EXPIRED", "مهلت پرداخت تمام شده است");
+            }
+            if (booking.Status is not (CourtBookingStatus.PendingPayment or CourtBookingStatus.Confirmed))
+                return ServiceResult<PayResultDto>.Fail(409, "INVALID_STATE", "این رزرو قابل پرداخت نیست");
 
-        // بخش درگاه: تا بازگشت کاربر Pending می‌ماند
-        if (plan.Value!.Gateway > 0)
-        {
-            var req = await _payments.RequestAsync(plan.Value!.Gateway, $"رزرو زمین #{booking.Id}", ct);
-            if (!req.Success)
-                return ServiceResult<PayResultDto>.Fail(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+            var participant = booking.Participants.First(p => p.PlayerProfileId == profileId);
+            var paid = await _db.Payments.Where(p => p.BookingParticipantId == participant.Id && p.Status == PaymentStatus.Successful)
+                .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
 
+            var remaining = participant.ShareAmount - paid;
+            if (remaining <= 0) return ServiceResult<PayResultDto>.Fail(409, "ALREADY_PAID", "سهم شما کامل پرداخت شده است");
+
+            var needed = booking.Status == CourtBookingStatus.PendingPayment ? Max(booking.MinimumRequiredPayment - paid, 0) : remaining;
+            var amount = dto.Amount ?? (needed > 0 ? needed : remaining);
+            if (amount <= 0 || amount > remaining)
+                return ServiceResult<PayResultDto>.Fail(400, "INVALID_AMOUNT", "مبلغ معتبر نیست");
+
+            // جلوگیری از ساخت چند پرداخت هم‌زمان درگاه برای یک شرکت‌کننده
+            var pendingCutoff = now.AddMinutes(-PendingPaymentActiveMinutes);
+            if (dto.Method != PaymentMethod.Wallet
+                && await _db.Payments.AnyAsync(p => p.BookingParticipantId == participant.Id
+                    && p.Status == PaymentStatus.Pending && p.CreatedAt > pendingCutoff, ct))
+                return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_IN_PROGRESS", "یک پرداخت درگاه فعال برای این سهم وجود دارد");
+
+            var plan = await PlanChargeAsync(userId, amount, dto, ct);
+            if (!plan.Ok) return ServiceResult<PayResultDto>.Fail(plan.Status, plan.Code!, plan.Message!);
+
+            walletPortion = plan.Value!.Wallet;
+            gatewayPortion = plan.Value!.Gateway;
+            var paidNow = 0m;
+
+            // بخش کیف پول: فوری و موفق
+            if (walletPortion > 0)
+            {
+                var wallet = await _wallets.GetOrCreateAsync(userId, ct);
+                if (!_wallets.TryDebit(wallet, walletPortion, LedgerEntryType.BookingPayment, "CourtBooking", booking.Id, null, "پرداخت رزرو"))
+                    return ServiceResult<PayResultDto>.Fail(402, "INSUFFICIENT_BALANCE", "موجودی کیف پول کافی نیست");
+
+                var walletPayment = new Payment
+                {
+                    BookingParticipantId = participant.Id, Amount = walletPortion, Gateway = "Wallet",
+                    TrackingCode = PaymentService.NewTrackingCode(), Status = PaymentStatus.Successful, CreatedAt = now, PaidAt = now
+                };
+                _db.Payments.Add(walletPayment);
+                paidNow = walletPortion;
+                await _db.SaveChangesAsync(ct);
+                walletPaymentId = walletPayment.Id;
+            }
+
+            // بدون درگاه: همه‌چیز همین‌جا نهایی می‌شود
+            if (gatewayPortion <= 0)
+            {
+                if (paidNow > 0) ApplyParticipantPaid(booking, participant, paid + paidNow, userId, now);
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                var status = booking.Status == CourtBookingStatus.Confirmed ? "Confirmed" : "PartiallyPaid";
+                return ServiceResult<PayResultDto>.Success(new PayResultDto(status, paidNow, 0m, null, null));
+            }
+
+            // بخش درگاه: ردیف Pending پیش از فراخوانی HTTP ذخیره می‌شود
             var payment = new Payment
             {
-                BookingParticipantId = participant.Id, Amount = plan.Value!.Gateway, Gateway = _payments.GatewayName,
-                Authority = req.Authority, Status = PaymentStatus.Pending, CreatedAt = now
+                BookingParticipantId = participant.Id, Amount = gatewayPortion, Gateway = _payments.GatewayName,
+                Status = PaymentStatus.Pending, CreatedAt = now
             };
             _db.Payments.Add(payment);
-            redirect = req.PaymentUrl;
+            await _db.SaveChangesAsync(ct);
+            gatewayPaymentId = payment.Id;
+
+            await tx.CommitAsync(ct);
+        }
+
+        // فراخوانی درگاه بیرون از تراکنش Serializable
+        var req = await _payments.RequestAsync(gatewayPortion, $"رزرو زمین #{bookingId}", ct);
+        _db.ChangeTracker.Clear();
+
+        // تراکنش کوتاه دوم: ثبت نتیجه درگاه با بررسی idempotency
+        await using (var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        {
+            var payment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == gatewayPaymentId, ct);
+            if (payment is null || payment.Status != PaymentStatus.Pending)
+                return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_STATE_CHANGED", "وضعیت پرداخت تغییر کرده است");
+
+            if (!req.Success)
+            {
+                payment.Status = PaymentStatus.Failed;
+                if (walletPaymentId is not null)
+                    await RefundWalletPaymentAsync(walletPaymentId.Value, userId, ct);
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return ServiceResult<PayResultDto>.Fail(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+            }
+
+            payment.Authority = req.Authority;
+            var booking = await _db.CourtBookings.Include(b => b.Participants).FirstAsync(b => b.Id == bookingId, ct);
+            var participant = booking.Participants.First(p => p.PlayerProfileId == profileId);
+
+            if (walletPortion > 0)
+            {
+                var paidTotal = await _db.Payments
+                    .Where(p => p.BookingParticipantId == participant.Id && p.Status == PaymentStatus.Successful)
+                    .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+                // C3: پرداخت ترکیبی تا تأیید درگاه نباید رزرو را Confirmed کند
+                ApplyParticipantPaid(booking, participant, paidTotal, userId, now,
+                    allowConfirm: !(dto.Method == PaymentMethod.Mixed && gatewayPortion > 0));
+            }
 
             // تا باز بودن درگاه اسلات اشغال می‌ماند، ولی با سقف زمانی
             if (booking.Status == CourtBookingStatus.PendingPayment)
@@ -318,17 +380,33 @@ public class BookingService
                 var wanted = now.AddMinutes(HoldMinutes);
                 booking.HoldExpiresAt = Min(cap, Max(booking.HoldExpiresAt, wanted));
             }
+
             await _db.SaveChangesAsync(ct);
-            paymentId = payment.Id;
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PayResultDto>.Success(
+                new PayResultDto("RedirectToGateway", walletPortion, gatewayPortion, req.PaymentUrl, payment.Id));
         }
+    }
 
-        if (paidNow > 0) ApplyParticipantPaid(booking, participant, paid + paidNow, userId, now);
+    private async Task RefundWalletPaymentAsync(int walletPaymentId, int userId, CancellationToken ct)
+    {
+        var walletPayment = await _db.Payments.FirstOrDefaultAsync(p => p.Id == walletPaymentId, ct);
+        if (walletPayment is null || walletPayment.Status != PaymentStatus.Successful) return;
+        var wallet = await _wallets.GetOrCreateAsync(userId, ct);
+        if (await _wallets.CreditOnceAsync(wallet, walletPayment.Amount, LedgerEntryType.Refund, "Payment", walletPayment.Id,
+                $"refund:gateway-request-failed:payment:{walletPayment.Id}", "بازگشت کسر کیف پول به دلیل خطای درگاه", ct))
+            walletPayment.Status = PaymentStatus.Refunded;
+    }
 
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-
-        var status = redirect is not null ? "RedirectToGateway" : booking.Status == CourtBookingStatus.Confirmed ? "Confirmed" : "PartiallyPaid";
-        return ServiceResult<PayResultDto>.Success(new PayResultDto(status, paidNow, plan.Value!.Gateway, redirect, paymentId));
+    private async Task RefundMatchWalletPaymentAsync(int walletPaymentId, int userId, CancellationToken ct)
+    {
+        var walletPayment = await _db.MatchPayments.FirstOrDefaultAsync(p => p.Id == walletPaymentId, ct);
+        if (walletPayment is null || walletPayment.Status != MatchPaymentStatus.Paid) return;
+        var wallet = await _wallets.GetOrCreateAsync(userId, ct);
+        if (await _wallets.CreditOnceAsync(wallet, walletPayment.Amount, LedgerEntryType.Refund, "MatchPayment", walletPayment.Id,
+                $"refund:gateway-request-failed:matchpayment:{walletPayment.Id}", "بازگشت کسر کیف پول به دلیل خطای درگاه", ct))
+            walletPayment.Status = MatchPaymentStatus.Refunded;
     }
 
     // =====================================================================
@@ -337,79 +415,132 @@ public class BookingService
     public async Task<ServiceResult<PayResultDto>> PayMatchShareAsync(int userId, int profileId, int matchId, PayDto dto, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        int gatewayPaymentId;
+        int? walletPaymentId = null;
+        decimal walletPortion;
+        decimal gatewayPortion;
+        Match? match;
 
-        var match = await _db.Matches.Include(m => m.Participants).Include(m => m.CourtBooking)
-            .FirstOrDefaultAsync(m => m.Id == matchId && m.IsActive, ct);
-        if (match is null) return ServiceResult<PayResultDto>.Fail(404, "MATCH_NOT_FOUND", "مچ پیدا نشد");
-
-        var booking = match.CourtBooking;
-        if (booking is null || booking.PaymentMode != BookingPaymentMode.SplitPayment)
-            return ServiceResult<PayResultDto>.Fail(409, "NO_SPLIT_PAYMENT", "این مچ پرداخت تقسیمی ندارد");
-        if (booking.Status != CourtBookingStatus.Confirmed)
-            return ServiceResult<PayResultDto>.Fail(409, "BOOKING_NOT_CONFIRMED", "پرداخت سهم‌ها پس از تأیید رزرو توسط سازنده ممکن است");
-        if (match.PaymentDeadline is not null && match.PaymentDeadline <= now)
-            return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_DEADLINE_PASSED", "مهلت پرداخت تمام شده است");
-
-        var me = match.Participants.FirstOrDefault(p => p.PlayerProfileId == profileId && p.Status == MatchParticipantStatus.Accepted);
-        if (me is null) return ServiceResult<PayResultDto>.Fail(403, "NOT_PARTICIPANT", "شما شرکت‌کننده تأییدشده این مچ نیستید");
-        if (match.CreatorPlayerProfileId == profileId)
-            return ServiceResult<PayResultDto>.Fail(400, "CREATOR_PAYS_VIA_BOOKING", "سهم سازنده از مسیر پرداخت رزرو انجام می‌شود");
-
-        var share = GetShare(match, me);
-        if (share is null) return ServiceResult<PayResultDto>.Fail(409, "SHARE_NOT_SET", "سازنده هنوز سهم شما را تعیین نکرده است");
-        if (share <= 0) return ServiceResult<PayResultDto>.Fail(409, "NO_SHARE_REQUIRED", "پرداختی برای شما لازم نیست");
-
-        var paid = await _db.MatchPayments.Where(p => p.MatchParticipantId == me.Id && p.Status == MatchPaymentStatus.Paid)
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
-        var remaining = share.Value - paid;
-        if (remaining <= 0) return ServiceResult<PayResultDto>.Fail(409, "ALREADY_PAID", "سهم شما کامل پرداخت شده است");
-
-        var amount = dto.Amount ?? remaining;
-        if (amount <= 0 || amount > remaining) return ServiceResult<PayResultDto>.Fail(400, "INVALID_AMOUNT", "مبلغ معتبر نیست");
-
-        var plan = await PlanChargeAsync(userId, amount, dto, ct);
-        if (!plan.Ok) return ServiceResult<PayResultDto>.Fail(plan.Status, plan.Code!, plan.Message!);
-
-        me.ShareAmount = share;        // سهم لحظه پرداخت ثبت می‌شود
-        string? redirect = null; int? paymentId = null;
-        var paidNow = 0m;
-
-        if (plan.Value!.Wallet > 0)
+        // تراکنش کوتاه اول: اعتبارسنجی، کسر کیف پول و ثبت پرداخت درگاه در وضعیت Pending
+        await using (var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
         {
-            var wallet = await _wallets.GetOrCreateAsync(userId, ct);
-            if (!_wallets.TryDebit(wallet, plan.Value!.Wallet, LedgerEntryType.MatchSharePayment, "Match", match.Id, null, "پرداخت سهم مچ"))
-                return ServiceResult<PayResultDto>.Fail(402, "INSUFFICIENT_BALANCE", "موجودی کیف پول کافی نیست");
+            match = await _db.Matches.Include(m => m.Participants).Include(m => m.CourtBooking)
+                .FirstOrDefaultAsync(m => m.Id == matchId && m.IsActive, ct);
+            if (match is null) return ServiceResult<PayResultDto>.Fail(404, "MATCH_NOT_FOUND", "مچ پیدا نشد");
 
-            _db.MatchPayments.Add(new MatchPayment
+            var booking = match.CourtBooking;
+            if (booking is null || booking.PaymentMode != BookingPaymentMode.SplitPayment)
+                return ServiceResult<PayResultDto>.Fail(409, "NO_SPLIT_PAYMENT", "این مچ پرداخت تقسیمی ندارد");
+            if (booking.Status != CourtBookingStatus.Confirmed)
+                return ServiceResult<PayResultDto>.Fail(409, "BOOKING_NOT_CONFIRMED", "پرداخت سهم‌ها پس از تأیید رزرو توسط سازنده ممکن است");
+            if (match.PaymentDeadline is not null && match.PaymentDeadline <= now)
+                return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_DEADLINE_PASSED", "مهلت پرداخت تمام شده است");
+
+            var me = match.Participants.FirstOrDefault(p => p.PlayerProfileId == profileId && p.Status == MatchParticipantStatus.Accepted);
+            if (me is null) return ServiceResult<PayResultDto>.Fail(403, "NOT_PARTICIPANT", "شما شرکت‌کننده تأییدشده این مچ نیستید");
+            if (match.CreatorPlayerProfileId == profileId)
+                return ServiceResult<PayResultDto>.Fail(400, "CREATOR_PAYS_VIA_BOOKING", "سهم سازنده از مسیر پرداخت رزرو انجام می‌شود");
+
+            var share = GetShare(match, me);
+            if (share is null) return ServiceResult<PayResultDto>.Fail(409, "SHARE_NOT_SET", "سازنده هنوز سهم شما را تعیین نکرده است");
+            if (share <= 0) return ServiceResult<PayResultDto>.Fail(409, "NO_SHARE_REQUIRED", "پرداختی برای شما لازم نیست");
+
+            var paid = await _db.MatchPayments.Where(p => p.MatchParticipantId == me.Id && p.Status == MatchPaymentStatus.Paid)
+                .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+            var remaining = share.Value - paid;
+            if (remaining <= 0) return ServiceResult<PayResultDto>.Fail(409, "ALREADY_PAID", "سهم شما کامل پرداخت شده است");
+
+            var amount = dto.Amount ?? remaining;
+            if (amount <= 0 || amount > remaining) return ServiceResult<PayResultDto>.Fail(400, "INVALID_AMOUNT", "مبلغ معتبر نیست");
+
+            // جلوگیری از ساخت چند پرداخت هم‌زمان درگاه برای یک شرکت‌کننده
+            var pendingCutoff = now.AddMinutes(-PendingPaymentActiveMinutes);
+            if (dto.Method != PaymentMethod.Wallet
+                && await _db.MatchPayments.AnyAsync(p => p.MatchParticipantId == me.Id
+                    && p.Status == MatchPaymentStatus.Pending && p.CreatedAt > pendingCutoff, ct))
+                return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_IN_PROGRESS", "یک پرداخت درگاه فعال برای این سهم وجود دارد");
+
+            var plan = await PlanChargeAsync(userId, amount, dto, ct);
+            if (!plan.Ok) return ServiceResult<PayResultDto>.Fail(plan.Status, plan.Code!, plan.Message!);
+
+            walletPortion = plan.Value!.Wallet;
+            gatewayPortion = plan.Value!.Gateway;
+            me.ShareAmount = share;        // سهم لحظه پرداخت ثبت می‌شود
+            var paidNow = 0m;
+
+            if (walletPortion > 0)
             {
-                MatchParticipantId = me.Id, Amount = plan.Value!.Wallet, Gateway = "Wallet",
-                TrackingCode = PaymentService.NewTrackingCode(), Status = MatchPaymentStatus.Paid, CreatedAt = now, PaidAt = now
-            });
-            paidNow = plan.Value!.Wallet;
-        }
+                var wallet = await _wallets.GetOrCreateAsync(userId, ct);
+                if (!_wallets.TryDebit(wallet, walletPortion, LedgerEntryType.MatchSharePayment, "Match", match.Id, null, "پرداخت سهم مچ"))
+                    return ServiceResult<PayResultDto>.Fail(402, "INSUFFICIENT_BALANCE", "موجودی کیف پول کافی نیست");
 
-        if (plan.Value!.Gateway > 0)
-        {
-            var req = await _payments.RequestAsync(plan.Value!.Gateway, $"سهم مچ #{match.Id}", ct);
-            if (!req.Success) return ServiceResult<PayResultDto>.Fail(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+                var walletPayment = new MatchPayment
+                {
+                    MatchParticipantId = me.Id, Amount = walletPortion, Gateway = "Wallet",
+                    TrackingCode = PaymentService.NewTrackingCode(), Status = MatchPaymentStatus.Paid, CreatedAt = now, PaidAt = now
+                };
+                _db.MatchPayments.Add(walletPayment);
+                paidNow = walletPortion;
+                await _db.SaveChangesAsync(ct);
+                walletPaymentId = walletPayment.Id;
+            }
+
+            if (gatewayPortion <= 0)
+            {
+                await _db.SaveChangesAsync(ct);
+                if (paidNow > 0) await CheckMatchFullyPaidAsync(match, ct);
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return ServiceResult<PayResultDto>.Success(new PayResultDto("Paid", paidNow, 0m, null, null));
+            }
 
             var mp = new MatchPayment
             {
-                MatchParticipantId = me.Id, Amount = plan.Value!.Gateway, Gateway = _payments.GatewayName,
-                Authority = req.Authority, Status = MatchPaymentStatus.Pending, CreatedAt = now
+                MatchParticipantId = me.Id, Amount = gatewayPortion, Gateway = _payments.GatewayName,
+                Status = MatchPaymentStatus.Pending, CreatedAt = now
             };
             _db.MatchPayments.Add(mp);
             await _db.SaveChangesAsync(ct);
-            redirect = req.PaymentUrl; paymentId = mp.Id;
+            gatewayPaymentId = mp.Id;
+
+            await tx.CommitAsync(ct);
         }
 
-        await _db.SaveChangesAsync(ct);
-        if (paidNow > 0) await CheckMatchFullyPaidAsync(match, ct);
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        // فراخوانی درگاه بیرون از تراکنش Serializable
+        var req = await _payments.RequestAsync(gatewayPortion, $"سهم مچ #{matchId}", ct);
+        _db.ChangeTracker.Clear();
 
-        return ServiceResult<PayResultDto>.Success(new PayResultDto(redirect is not null ? "RedirectToGateway" : "Paid", paidNow, plan.Value!.Gateway, redirect, paymentId));
+        // تراکنش کوتاه دوم: ثبت نتیجه درگاه با بررسی idempotency
+        await using (var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        {
+            var mp = await _db.MatchPayments.FirstOrDefaultAsync(p => p.Id == gatewayPaymentId, ct);
+            if (mp is null || mp.Status != MatchPaymentStatus.Pending)
+                return ServiceResult<PayResultDto>.Fail(409, "PAYMENT_STATE_CHANGED", "وضعیت پرداخت تغییر کرده است");
+
+            if (!req.Success)
+            {
+                mp.Status = MatchPaymentStatus.Failed;
+                if (walletPaymentId is not null)
+                    await RefundMatchWalletPaymentAsync(walletPaymentId.Value, userId, ct);
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return ServiceResult<PayResultDto>.Fail(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+            }
+
+            mp.Authority = req.Authority;
+            await _db.SaveChangesAsync(ct);
+            if (walletPortion > 0)
+            {
+                var matchForCheck = await _db.Matches.Include(m => m.Participants).Include(m => m.CourtBooking)
+                    .FirstAsync(m => m.Id == matchId, ct);
+                await CheckMatchFullyPaidAsync(matchForCheck, ct);
+            }
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return ServiceResult<PayResultDto>.Success(
+                new PayResultDto("RedirectToGateway", walletPortion, gatewayPortion, req.PaymentUrl, mp.Id));
+        }
     }
 
     // سهم یک شرکت‌کننده؛ null یعنی هنوز تعیین نشده (حالت دلخواه)
@@ -449,7 +580,19 @@ public class BookingService
 
         var paid = await _db.Payments.Where(p => p.BookingParticipantId == participant.Id && p.Status == PaymentStatus.Successful && p.Id != payment.Id)
             .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
-        ApplyParticipantPaid(booking, participant, paid + payment.Amount, userId, now);
+        var totalPaid = paid + payment.Amount;
+        if (totalPaid > participant.ShareAmount)
+        {
+            var excess = totalPaid - participant.ShareAmount;
+            var wallet = await _wallets.GetOrCreateAsync(userId, ct);
+            if (await _wallets.CreditOnceAsync(wallet, excess, LedgerEntryType.Refund, "Payment", payment.Id,
+                    $"refund:overpayment:payment:{payment.Id}", "بازگشت اضافه‌پرداخت رزرو", ct))
+            {
+                Notifier.Add(_db, userId, NotificationType.Refund, "بازپرداخت", $"{excess:N0} تومان اضافه‌پرداخت به کیف پول شما برگشت");
+            }
+            totalPaid = participant.ShareAmount;
+        }
+        ApplyParticipantPaid(booking, participant, totalPaid, userId, now);
     }
 
     public async Task OnMatchPaymentVerifiedAsync(MatchPayment payment, string? refId, CancellationToken ct)
@@ -503,12 +646,13 @@ public class BookingService
     }
 
     // وضعیت شرکت‌کننده و تأیید رزرو پس از هر پرداخت موفق
-    private void ApplyParticipantPaid(CourtBooking booking, BookingParticipant participant, decimal paidTotal, int userId, DateTime now)
+    private void ApplyParticipantPaid(CourtBooking booking, BookingParticipant participant, decimal paidTotal, int userId, DateTime now, bool allowConfirm = true)
     {
         participant.Status = paidTotal >= participant.ShareAmount ? BookingParticipantStatus.Paid
             : paidTotal > 0 ? BookingParticipantStatus.PartiallyPaid : participant.Status;
 
-        if (booking.Status == CourtBookingStatus.PendingPayment
+        if (allowConfirm
+            && booking.Status == CourtBookingStatus.PendingPayment
             && participant.PlayerProfileId == booking.BookerPlayerProfileId
             && paidTotal >= booking.MinimumRequiredPayment)
         {
@@ -640,6 +784,7 @@ public class BookingService
         {
             var match = await _db.Matches.FirstOrDefaultAsync(m => m.Id == matchId, ct);
             if (match is not null && match.Status is not (MatchStatus.Cancelled or MatchStatus.Completed)) match.Status = MatchStatus.Cancelled;
+            booking.MatchId = null;
         }
 
         // لغو توسط باشگاه: امتیاز منفی برای باشگاه

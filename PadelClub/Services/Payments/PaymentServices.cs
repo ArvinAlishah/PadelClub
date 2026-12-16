@@ -7,7 +7,7 @@ namespace PadelClub.Services;
 public class PaymentOptions
 {
     // Sandbox (فقط توسعه) یا Zarinpal
-    public string Gateway { get; set; } = "Sandbox";
+    public string Gateway { get; set; } = "";
     public string MerchantId { get; set; } = "";
     public bool ZarinpalSandbox { get; set; } = true;
 

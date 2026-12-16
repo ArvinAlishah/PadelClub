@@ -46,15 +46,26 @@ public class WalletController : ApiControllerBase
     public async Task<ActionResult<TopUpResultDto>> TopUp(TopUpDto dto, CancellationToken ct)
     {
         var wallet = await _wallets.GetOrCreateAsync(CurrentUserId, ct);
-        var req = await _payments.RequestAsync(dto.Amount, "شارژ کیف پول", ct);
-        if (!req.Success) return Error(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
 
+        // ابتدا رکورد Pending ذخیره می‌شود تا در صورت خطای درگاه پرداخت گم نشود
         var topUp = new WalletTopUp
         {
             WalletId = wallet.Id, Amount = dto.Amount, Status = TopUpStatus.Pending,
-            Gateway = _payments.GatewayName, Authority = req.Authority, CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow
         };
         Db.WalletTopUps.Add(topUp);
+        await Db.SaveChangesAsync(ct);
+
+        var req = await _payments.RequestAsync(dto.Amount, "شارژ کیف پول", ct);
+        if (!req.Success)
+        {
+            topUp.Status = TopUpStatus.Failed;
+            await Db.SaveChangesAsync(ct);
+            return Error(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+        }
+
+        topUp.Authority = req.Authority;
+        topUp.Gateway = _payments.GatewayName;
         await Db.SaveChangesAsync(ct);
         return new TopUpResultDto(topUp.Id, req.PaymentUrl!);
     }

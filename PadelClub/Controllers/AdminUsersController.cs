@@ -38,6 +38,8 @@ public class AdminUsersController : ApiControllerBase
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند نقش کاربران مدیریتی را تغییر دهد");
         var role = await Db.Roles.FirstOrDefaultAsync(r => r.DisplayName == dto.Role && r.IsActive, ct);
         if (role is null) return Error(400, "INVALID_ROLE", "نقش معتبر نیست");
 
@@ -60,6 +62,8 @@ public class AdminUsersController : ApiControllerBase
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند نقش کاربران مدیریتی را تغییر دهد");
 
         var links = await Db.UserRoles.Include(r => r.Role)
             .Where(r => r.UserId == id && r.IsActive).ToListAsync(ct);
@@ -78,6 +82,8 @@ public class AdminUsersController : ApiControllerBase
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند کاربران مدیریتی را غیرفعال کند");
         if (user.Id == CurrentUserId) return Error(400, "SELF", "نمی‌توانید خودتان را غیرفعال کنید");
 
         user.IsActive = false;
@@ -91,11 +97,17 @@ public class AdminUsersController : ApiControllerBase
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند کاربران مدیریتی را فعال کند");
 
         user.IsActive = true;
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
+
+    private Task<bool> TargetHasPrivilegedRoleAsync(int userId, CancellationToken ct)
+        => Db.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userId && r.IsActive
+            && (r.Role.DisplayName == AppRoles.SuperAdmin || r.Role.DisplayName == AppRoles.Admin), ct);
 
     private static bool IsPrivileged(string role) => role is AppRoles.Admin or AppRoles.SuperAdmin;
 }

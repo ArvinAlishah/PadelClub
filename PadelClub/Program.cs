@@ -1,7 +1,9 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using PadelClub.Data;
@@ -19,7 +21,16 @@ namespace PadelClub
             var config = builder.Configuration;
 
             // ---------- تنظیمات ----------
-            builder.Services.Configure<JwtOptions>(config.GetSection("Jwt"));
+            var jwt = config.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
+            jwt.Secret = ResolveJwtSecret(config);
+            builder.Services.Configure<JwtOptions>(o =>
+            {
+                config.GetSection("Jwt").Bind(o);
+                o.Secret = jwt.Secret;
+            });
+
+            var paymentOptions = config.GetSection("Payment").Get<PaymentOptions>() ?? new PaymentOptions();
+            ValidatePaymentOptions(paymentOptions, builder.Environment.IsDevelopment());
             builder.Services.Configure<PaymentOptions>(config.GetSection("Payment"));
 
             // ---------- زمان (قابل تعویض در تست) و خطاهای استاندارد ----------
@@ -27,20 +38,19 @@ namespace PadelClub
             builder.Services.AddProblemDetails();
 
             // ---------- دیتابیس ----------
+            var connectionString = config.GetConnectionString("Default");
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException(
+                    "ConnectionStrings:Default is not configured. Set ConnectionStrings__Default in the environment.");
+
             builder.Services.AddSingleton<AuditInterceptor>();
             builder.Services.AddDbContext<AppDbContext>((sp, o) => o
-                .UseSqlServer(config.GetConnectionString("Default"))
+                .UseSqlServer(connectionString)
                 .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 
             builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
             // ---------- احراز هویت JWT ----------
-            var jwt = config.GetSection("Jwt").Get<JwtOptions>()
-                      ?? throw new InvalidOperationException("بخش Jwt در تنظیمات پیدا نشد");
-
-            if (Encoding.UTF8.GetByteCount(jwt.Secret) < 32)
-                throw new InvalidOperationException("Jwt:Secret باید حداقل ۳۲ بایت باشد");
-
             builder.Services
                 .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer(o =>
@@ -74,10 +84,17 @@ namespace PadelClub
 
             builder.Services.AddHttpClient<ZarinpalGateway>();
 
+            var isDevelopment = builder.Environment.IsDevelopment();
             builder.Services.AddScoped<IPaymentGateway>(sp =>
-                config["Payment:Gateway"] == "Zarinpal"
-                    ? sp.GetRequiredService<ZarinpalGateway>()
-                    : new SandboxGateway());
+            {
+                var gatewayName = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PaymentOptions>>().Value.Gateway;
+                if (gatewayName == "Zarinpal")
+                    return sp.GetRequiredService<ZarinpalGateway>();
+                if (gatewayName == "Sandbox" && isDevelopment)
+                    return new SandboxGateway();
+                throw new InvalidOperationException(
+                    $"Payment gateway '{gatewayName}' is not allowed in environment '{builder.Environment.EnvironmentName}'.");
+            });
 
             builder.Services.AddScoped<PaymentService>();
             builder.Services.AddScoped<WalletService>();
@@ -108,6 +125,8 @@ namespace PadelClub
             builder.Services.AddScoped<IFileManager, FileManager>();
 
             builder.Services.AddHostedService<HoldExpiryWorker>();
+            builder.Services.AddScoped<PaymentReconciliationService>();
+            builder.Services.AddHostedService<PaymentReconciliationWorker>();
 
             // ---------- کنترلرها ----------
             builder.Services.AddControllers(o =>
@@ -143,19 +162,42 @@ namespace PadelClub
                 });
             });
 
+            // ---------- Forwarded Headers ----------
+            builder.Services.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            });
+
             // ---------- Rate Limiting ----------
             builder.Services.AddRateLimiter(o =>
             {
                 o.RejectionStatusCode = 429;
 
-                o.AddFixedWindowLimiter("auth", l =>
-                {
-                    l.PermitLimit = 10;
-                    l.Window = TimeSpan.FromMinutes(1);
-                });
+                o.AddPolicy("auth", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }));
             });
 
             var app = builder.Build();
+
+            // ---------- دیتابیس: مسیردهی اختیاری migration در Startup ----------
+            if (!EF.IsDesignTime && app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+            {
+                using var scope = app.Services.CreateScope();
+                scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+            }
+
+            // ---------- فایل‌های آپلودشده ----------
+            var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+            var uploadsPath = Path.Combine(webRoot, "uploads");
+            Directory.CreateDirectory(uploadsPath);
 
             // ---------- Middleware ----------
             if (app.Environment.IsDevelopment())
@@ -170,7 +212,17 @@ namespace PadelClub
 
             app.UseStatusCodePages();
 
+            app.UseForwardedHeaders();
+
             app.UseHttpsRedirection();
+
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(uploadsPath),
+                RequestPath = "/uploads",
+                OnPrepareResponse = ctx =>
+                    ctx.Context.Response.Headers["Cache-Control"] = "public,max-age=604800"
+            });
 
             app.UseRateLimiter();
 
@@ -182,5 +234,46 @@ namespace PadelClub
 
             app.Run();
         }
+
+        public static string ResolveJwtSecret(IConfiguration config)
+        {
+            var secret = config["Jwt:Secret"];
+            if (string.IsNullOrWhiteSpace(secret))
+                secret = config["JWT_SECRET"];
+
+            if (string.IsNullOrWhiteSpace(secret))
+                throw new InvalidOperationException(
+                    "Jwt:Secret is not configured. Set Jwt:Secret in configuration or the JWT_SECRET environment variable.");
+
+            if (secret.Contains("YourSuperSecret", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "Jwt:Secret contains a default placeholder value. Configure a strong secret.");
+
+            if (Encoding.UTF8.GetByteCount(secret) < 32)
+                throw new InvalidOperationException("Jwt:Secret must be at least 32 bytes long.");
+
+            return secret;
+        }
+
+        public static void ValidatePaymentOptions(PaymentOptions options, bool isDevelopment)
+        {
+            if (isDevelopment) return;
+
+            if (!string.Equals(options.Gateway, "Zarinpal", StringComparison.Ordinal))
+                throw new InvalidOperationException("Payment:Gateway must be 'Zarinpal' in non-Development environments.");
+
+            if (string.IsNullOrWhiteSpace(options.MerchantId))
+                throw new InvalidOperationException("Payment:MerchantId is required in non-Development environments.");
+
+            if (!IsAbsoluteHttpUri(options.CallbackUrl))
+                throw new InvalidOperationException("Payment:CallbackUrl must be an absolute HTTP(S) URI in non-Development environments.");
+
+            if (!IsAbsoluteHttpUri(options.FrontendResultUrl))
+                throw new InvalidOperationException("Payment:FrontendResultUrl must be an absolute HTTP(S) URI in non-Development environments.");
+        }
+
+        private static bool IsAbsoluteHttpUri(string? value)
+            => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+               && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 }
