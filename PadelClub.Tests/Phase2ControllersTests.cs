@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,7 @@ using PadelClub.Controllers;
 using PadelClub.Dtos;
 using PadelClub.Entities;
 using PadelClub.Enums;
+using PadelClub.Services;
 using Xunit;
 
 namespace PadelClub.Tests;
@@ -386,5 +388,148 @@ public class Phase2ControllersTests
         Assert.Equal(1, coachAudit.Total);
         var matchAudit = (await auditCtrl.List("match.deactivate", null, 1, 20, CancellationToken.None)).Value!;
         Assert.Equal(1, matchAudit.Total);
+    }
+
+    [Fact]
+    public async Task Admin_booking_cancel_refunds_and_audits()
+    {
+        using var fixture = new TestDb();
+        int bookingId, playerProfileId, playerUserId, adminUserId;
+
+        await using (var db = fixture.Create())
+        {
+            var localDate = DateTime.UtcNow.AddDays(7).Date;
+            var seed = Seed.Club(db, localDate);
+            playerProfileId = seed.PlayerAProfileId;
+            adminUserId = NewUser(db, "09121110051", "Admin").Id;
+            playerUserId = await db.PlayerProfiles.Where(p => p.Id == playerProfileId).Select(p => p.UserId).SingleAsync();
+
+            var create = await fixture.Bookings(db).CreateAsync(playerProfileId, new BookingCreateDto
+            {
+                CourtId = seed.CourtId,
+                StartTime = Seed.SlotStartUtc(localDate, 18),
+                PaymentMode = BookingPaymentMode.FullPayment
+            }, CancellationToken.None);
+            Assert.True(create.Ok, $"unexpected failure: {create.Status} {create.Code}");
+            bookingId = create.Value!;
+
+            var wallet = new Wallet { UserId = playerUserId, Balance = 0m, RowVersion = new byte[8], CreatedAt = DateTime.UtcNow };
+            db.Wallets.Add(wallet);
+            await db.SaveChangesAsync();
+            new WalletService(db).Credit(wallet, 1_000_000m, LedgerEntryType.TopUp, "Test", null, "test:admin-cancel:wallet", "seed");
+            await db.SaveChangesAsync();
+        }
+
+        await using (var payDb = fixture.Create())
+        {
+            var pay = await fixture.Bookings(payDb).PayAsync(playerUserId, playerProfileId, bookingId,
+                new PayDto { Method = PaymentMethod.Wallet, Amount = 1_000_000m }, CancellationToken.None);
+            Assert.True(pay.Ok, $"unexpected failure: {pay.Status} {pay.Code}");
+        }
+        await using (var check = fixture.Create())
+            Assert.Equal(CourtBookingStatus.Confirmed, (await check.CourtBookings.SingleAsync(b => b.Id == bookingId)).Status);
+
+        await using (var adminDb = fixture.Create())
+        {
+            var controller = WithUser(new AdminBookingsController(adminDb, fixture.Bookings(adminDb), Clock), adminUserId, AppRoles.Admin);
+
+            var noReason = await controller.Cancel(bookingId, new ReasonDto(), CancellationToken.None);
+            Assert.Equal(400, Assert.IsType<ObjectResult>(noReason).StatusCode);
+
+            var missing = await controller.Cancel(999999, new ReasonDto { Reason = "test" }, CancellationToken.None);
+            Assert.Equal(404, Assert.IsType<ObjectResult>(missing).StatusCode);
+
+            var cancelled = await controller.Cancel(bookingId, new ReasonDto { Reason = "تخلف رزرو" }, CancellationToken.None);
+            var ok = Assert.IsType<OkObjectResult>(cancelled);
+            Assert.Equal(1_000_000m, ok.Value!.GetType().GetProperty("refunded")!.GetValue(ok.Value));
+
+            var again = await controller.Cancel(bookingId, new ReasonDto { Reason = "تکرار" }, CancellationToken.None);
+            Assert.Equal(409, Assert.IsType<ObjectResult>(again).StatusCode);
+        }
+
+        await using (var verify = fixture.Create())
+        {
+            var booking = await verify.CourtBookings.Include(b => b.CourtTimeSlot).SingleAsync(b => b.Id == bookingId);
+            Assert.Equal(CourtBookingStatus.CancelledByAdmin, booking.Status);
+            Assert.Equal(CourtSlotStatus.Available, booking.CourtTimeSlot.Status);
+            Assert.Equal(1_000_000m, (await verify.Wallets.SingleAsync(w => w.UserId == playerUserId)).Balance);
+
+            var audit = await verify.AuditLogs.SingleAsync(a => a.Action == "booking.cancel" && a.EntityId == bookingId.ToString());
+            Assert.Equal("CourtBooking", audit.EntityType);
+            Assert.Equal(adminUserId, audit.UserId);
+            using var body = JsonDocument.Parse(audit.NewValuesJson!);
+            Assert.Equal("تخلف رزرو", body.RootElement.GetProperty("reason").GetString());
+            Assert.Equal(1_000_000m, body.RootElement.GetProperty("refunded").GetDecimal());
+        }
+    }
+
+    [Fact]
+    public async Task Admin_match_result_void_and_restore()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var seed = Seed.Club(db, Now.UtcDateTime.Date);
+        var adminUser = NewUser(db, "09121110052", "Admin");
+
+        var match = new Match
+        {
+            CreatorPlayerProfileId = seed.PlayerAProfileId, Title = "Result match", RequiredPlayersCount = 4,
+            Status = MatchStatus.Completed, IsActive = true, PreferredStartAt = Now.UtcDateTime.AddDays(-1)
+        };
+        db.Matches.Add(match);
+        await db.SaveChangesAsync();
+
+        var result = new MatchResult { MatchId = match.Id, WinnerTeam = 1, RecordedAt = Now.UtcDateTime };
+        db.MatchResults.Add(result);
+        await db.SaveChangesAsync();
+
+        var controller = WithUser(new AdminMatchesController(db, Clock), adminUser.Id, AppRoles.Admin);
+        var voidDto = new AdminMatchesController.VoidResultDto("نتیجه اشتباه");
+
+        var noReason = await controller.Void(match.Id, new AdminMatchesController.VoidResultDto(null), CancellationToken.None);
+        Assert.Equal(400, Assert.IsType<ObjectResult>(noReason).StatusCode);
+
+        var missing = await controller.Void(999999, voidDto, CancellationToken.None);
+        Assert.Equal(404, Assert.IsType<ObjectResult>(missing).StatusCode);
+
+        Assert.IsType<NoContentResult>(await controller.Void(match.Id, voidDto, CancellationToken.None));
+        await using (var verify = fixture.Create())
+        {
+            var row = await verify.MatchResults.SingleAsync(r => r.Id == result.Id);
+            Assert.True(row.IsVoided);
+            Assert.Equal("نتیجه اشتباه", row.VoidReason);
+            Assert.Equal(Now.UtcDateTime, row.VoidedAt);
+            Assert.Equal(adminUser.Id, row.VoidedByUserId);
+            var voidAudit = await verify.AuditLogs.SingleAsync(a => a.Action == "match.result.void" && a.EntityId == result.Id.ToString());
+            Assert.Equal(adminUser.Id, voidAudit.UserId);
+            using (var body = JsonDocument.Parse(voidAudit.NewValuesJson!))
+                Assert.Equal("نتیجه اشتباه", body.RootElement.GetProperty("reason").GetString());
+        }
+
+        var alreadyVoided = await controller.Void(match.Id, new AdminMatchesController.VoidResultDto("تکرار"), CancellationToken.None);
+        Assert.Equal(409, Assert.IsType<ObjectResult>(alreadyVoided).StatusCode);
+
+        var restoreNoReason = await controller.Restore(match.Id, new ReasonDto(), CancellationToken.None);
+        Assert.Equal(400, Assert.IsType<ObjectResult>(restoreNoReason).StatusCode);
+
+        var restoreMissing = await controller.Restore(999999, new ReasonDto { Reason = "test" }, CancellationToken.None);
+        Assert.Equal(404, Assert.IsType<ObjectResult>(restoreMissing).StatusCode);
+
+        Assert.IsType<NoContentResult>(await controller.Restore(match.Id, new ReasonDto { Reason = "اعتراض پذیرفته شد" }, CancellationToken.None));
+        await using (var verify = fixture.Create())
+        {
+            var row = await verify.MatchResults.SingleAsync(r => r.Id == result.Id);
+            Assert.False(row.IsVoided);
+            Assert.Null(row.VoidReason);
+            Assert.Null(row.VoidedAt);
+            Assert.Null(row.VoidedByUserId);
+            var audit = await verify.AuditLogs.SingleAsync(a => a.Action == "match.result.restore" && a.EntityId == result.Id.ToString());
+            Assert.Equal(adminUser.Id, audit.UserId);
+            using var body = JsonDocument.Parse(audit.NewValuesJson!);
+            Assert.Equal("اعتراض پذیرفته شد", body.RootElement.GetProperty("reason").GetString());
+        }
+
+        var notVoided = await controller.Restore(match.Id, new ReasonDto { Reason = "تکرار" }, CancellationToken.None);
+        Assert.Equal(409, Assert.IsType<ObjectResult>(notVoided).StatusCode);
     }
 }
