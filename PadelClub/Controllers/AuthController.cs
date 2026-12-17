@@ -142,7 +142,7 @@ public class AuthController : ApiControllerBase
             if (ex is DbUpdateException dbError && DatabaseErrors.IsDuplicateMobile(dbError))
                 return Error(409, "MOBILE_EXISTS", "این شماره قبلاً ثبت‌نام کرده است");
 
-            if (ex is ArgumentException or SixLabors.ImageSharp.ImageFormatException)
+            if (ex is ArgumentException)
                 return Error(400, "INVALID_IMAGE", "فایل تصویر ارسالی معتبر نیست");
 
             throw;
