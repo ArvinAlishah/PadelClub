@@ -7,7 +7,7 @@ namespace PadelClub.Services;
 public class PaymentOptions
 {
     // Sandbox (فقط توسعه) یا Zarinpal
-    public string Gateway { get; set; } = "Sandbox";
+    public string Gateway { get; set; } = "";
     public string MerchantId { get; set; } = "";
     public bool ZarinpalSandbox { get; set; } = true;
 
@@ -139,6 +139,9 @@ public class PaymentService
 
     public string FrontendUrl(string purpose, int id, bool success)
         => $"{_options.FrontendResultUrl}?purpose={purpose}&id={id}&status={(success ? "success" : "failed")}";
+
+    public string PendingUrl(string purpose, int id)
+        => $"{_options.FrontendResultUrl}?purpose={purpose}&id={id}&status=pending";
 
     public static string NewTrackingCode() => Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
 }

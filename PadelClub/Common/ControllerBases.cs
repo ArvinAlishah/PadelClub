@@ -5,6 +5,39 @@ using PadelClub.Data;
 
 namespace PadelClub.Common;
 
+public static class ApiErrors
+{
+    public static ProblemDetails Problem(int status, string code, string message, string? traceId,
+        IDictionary<string, string[]>? details = null)
+    {
+        var problem = new ProblemDetails
+        {
+            Status = status,
+            Title = message,
+            Type = $"https://padelclub.app/errors/{code.ToLowerInvariant().Replace('_', '-')}",
+        };
+        problem.Extensions["code"] = code;
+        if (!string.IsNullOrEmpty(traceId)) problem.Extensions["traceId"] = traceId;
+        if (details is not null) problem.Extensions["details"] = details;
+        return problem;
+    }
+
+    public static ProblemDetails Validation(ActionContext context)
+    {
+        var details = context.ModelState
+            .Where(kv => kv.Value is { Errors.Count: > 0 })
+            .ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value!.Errors
+                    .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage)
+                        ? e.Exception?.Message ?? "Invalid value"
+                        : e.ErrorMessage)
+                    .ToArray());
+        return Problem(400, "VALIDATION_ERROR", "داده‌های ورودی نامعتبر است",
+            context.HttpContext.TraceIdentifier, details);
+    }
+}
+
 // پایه‌ی کنترلرها: فقط ترجمه‌ی HTTP؛ هیچ منطقی اینجا نیست
 [ApiController]
 [Authorize]
@@ -20,14 +53,7 @@ public abstract class AppControllerBase : ControllerBase
     // خطا با قالب استاندارد ProblemDetails؛ کلاینت با فیلد code تصمیم می‌گیرد
     protected ObjectResult Error(int status, string code, string message)
     {
-        var problem = new ProblemDetails
-        {
-            Status = status,
-            Title = message,
-            Type = $"https://padelclub.app/errors/{code.ToLowerInvariant().Replace('_', '-')}",
-        };
-        problem.Extensions["code"] = code;
-        problem.Extensions["traceId"] = HttpContext.TraceIdentifier;
+        var problem = ApiErrors.Problem(status, code, message, HttpContext.TraceIdentifier);
         return StatusCode(status, problem);
     }
 

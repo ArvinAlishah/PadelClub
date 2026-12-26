@@ -5,7 +5,7 @@ using PadelClub.Data;
 
 namespace PadelClub.Common;
 
-// در هر درخواست چک می‌کند کاربر هنوز فعال است و TokenVersion توکن با دیتابیس برابر است
+// وضعیت نشست از دیتابیس خوانده می‌شود تا نمونه‌های مختلف API تصمیم متفاوت نگیرند.
 public class ActiveUserFilter(AppDbContext db) : IAsyncAuthorizationFilter
 {
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -21,10 +21,12 @@ public class ActiveUserFilter(AppDbContext db) : IAsyncAuthorizationFilter
             return;
         }
 
-        var id = userId.Value;
-        var v = version.Value;
-        var ok = await db.Users.AsNoTracking()
-            .AnyAsync(u => u.Id == id && u.IsActive && u.TokenVersion == v, context.HttpContext.RequestAborted);
-        if (!ok) context.Result = new UnauthorizedResult();
+        var state = await db.Users.AsNoTracking()
+            .Where(user => user.Id == userId.Value)
+            .Select(user => new { user.TokenVersion, user.IsActive })
+            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+        if (state is null || !state.IsActive || state.TokenVersion != version.Value)
+            context.Result = new UnauthorizedResult();
     }
 }

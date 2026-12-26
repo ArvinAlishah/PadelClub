@@ -20,7 +20,8 @@ public enum NotificationType
     Withdrawal = 9,
     Order = 10,
     Tournament = 11,
-    Rating = 12
+    Rating = 12,
+    Feedback = 13
 }
 
 [Flags]

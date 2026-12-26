@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,12 +22,7 @@ public class ClubsController : ApiControllerBase
         [ClubStatus.Archived] = Array.Empty<ClubStatus>(),
     };
 
-    private readonly AuditService _audit;
-
-    public ClubsController(AppDbContext db, AuditService audit) : base(db)
-    {
-        _audit = audit;
-    }
+    public ClubsController(AppDbContext db) : base(db) { }
 
     // ---------- جستجو (عمومی) ----------
     [HttpGet, AllowAnonymous]
@@ -122,7 +117,7 @@ public class ClubsController : ApiControllerBase
         if (club.Status == ClubStatus.Archived)
             return Error(409, "CLUB_ARCHIVED", "باشگاه بایگانی‌شده قابل ویرایش نیست");
 
-        var invalid = await ValidateAsync(dto, ct, club.Images.Select(i => i.ImageUrl));
+        var invalid = await ValidateAsync(dto, ct);
         if (invalid is not null) return invalid;
 
         Apply(club, dto);
@@ -198,25 +193,35 @@ public class ClubsController : ApiControllerBase
         if (!Allowed[club.Status].Contains(to))
             return Error(409, "INVALID_STATE_TRANSITION", $"انتقال از {club.Status} به {to} مجاز نیست");
 
+        var fromStatus = club.Status;
         Db.ClubStatusHistories.Add(new ClubStatusHistory
         {
-            ClubId = club.Id, FromStatus = club.Status, ToStatus = to,
+            ClubId = club.Id, FromStatus = fromStatus, ToStatus = to,
             ChangedByUserId = CurrentUserId, Reason = reason, CreatedAt = DateTime.UtcNow
         });
-        _audit.Record(CurrentUserId, "club.status", "Club", club.Id, new { club.Status }, new { Status = to, Reason = reason });
         club.Status = to;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "club.status",
+            EntityType = "Club",
+            EntityId = club.Id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { status = (int)fromStatus }),
+            NewValuesJson = AuditLogFactory.Json(new { status = (int)to, reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
-    private async Task<ObjectResult?> ValidateAsync(ClubUpsertDto dto, CancellationToken ct, IEnumerable<string?>? existingImages = null)
+    private async Task<ObjectResult?> ValidateAsync(ClubUpsertDto dto, CancellationToken ct)
     {
         if (!await Db.Cities.AnyAsync(c => c.Id == dto.CityId && c.IsActive, ct))
             return Error(400, "INVALID_CITY", "شهر معتبر نیست");
         if (dto.ImageUrls is { Count: > MaxImages })
             return Error(400, "TOO_MANY_IMAGES", $"حداکثر {MaxImages} عکس مجاز است");
-        if (!MediaUrl.AreValid(dto.ImageUrls, existingImages))
-            return Error(400, "INVALID_IMAGE_URL", "عکس‌ها باید از طریق آپلود فیکسه ثبت شوند");
         if (dto.Tags is { Count: > MaxTags })
             return Error(400, "TOO_MANY_TAGS", $"حداکثر {MaxTags} تگ مجاز است");
         return null;

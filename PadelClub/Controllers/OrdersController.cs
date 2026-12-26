@@ -39,8 +39,11 @@ public class OrdersController : ApiControllerBase
 
         var order = new Order
         {
-            UserId = CurrentUserId, ClubId = products[0].ClubId, Status = OrderStatus.Pending,
-            DeliveryAddress = dto.DeliveryAddress.Trim(), CreatedAt = DateTime.UtcNow
+            UserId = CurrentUserId,
+            ClubId = products[0].ClubId,
+            Status = OrderStatus.Pending,
+            DeliveryAddress = dto.DeliveryAddress.Trim(),
+            CreatedAt = DateTime.UtcNow
         };
         foreach (var line in dto.Items)
         {
@@ -58,7 +61,7 @@ public class OrdersController : ApiControllerBase
     public async Task<List<OrderDto>> Mine(CancellationToken ct)
     {
         var uid = CurrentUserId;
-        return await Project(Db.Orders.AsNoTracking().Where(o => o.UserId == uid)).OrderByDescending(o => o.Id).Take(100).ToListAsync(ct);
+        return await Project(Db.Orders.AsNoTracking().Where(o => o.UserId == uid).OrderByDescending(o => o.Id).Take(100)).ToListAsync(ct);
     }
 
     [HttpGet("{id:int}")]

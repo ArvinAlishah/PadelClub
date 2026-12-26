@@ -1,12 +1,13 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using PadelClub.Common;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Distributed;
 using PadelClub.Data;
 using PadelClub.Services;
 using UserEntity = PadelClub.Entities.User;
@@ -21,14 +22,14 @@ public class AuthController : ApiControllerBase
 
     private readonly TokenService _tokens;
     private readonly PasswordService _passwords;
-    private readonly IMemoryCache _cache;
+    private readonly IDistributedCache _cache;
     private readonly IFileManager _fileManager;
 
     public AuthController(
         AppDbContext db,
         TokenService tokens,
         PasswordService passwords,
-        IMemoryCache cache,
+        IDistributedCache cache,
         IFileManager fileManager) : base(db)
     {
         _tokens = tokens;
@@ -137,8 +138,12 @@ public class AuthController : ApiControllerBase
                 }
             }
 
+            // رقابت دو ثبت‌نام هم‌زمان با یک شماره: ایندکس یکتا برنده را تعیین می‌کند
+            if (ex is DbUpdateException dbError && DatabaseErrors.IsDuplicateMobile(dbError))
+                return Error(409, "MOBILE_EXISTS", "این شماره قبلاً ثبت‌نام کرده است");
+
             if (ex is ArgumentException)
-                return Error(400, "INVALID_IMAGE", "فایل عکس معتبر نیست؛ فقط JPG، PNG یا WebP تا ۵ مگابایت");
+                return Error(400, "INVALID_IMAGE", "فایل تصویر ارسالی معتبر نیست");
 
             throw;
         }
@@ -215,10 +220,11 @@ public class AuthController : ApiControllerBase
             .Replace('+', '-')
             .Replace('/', '_');
 
-            _cache.Set(
+            await _cache.SetStringAsync(
                 TicketKey(ticket),
-                user.Id,
-                TicketLifetime
+                user.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TicketLifetime },
+                ct
             );
 
             return new LoginResponse(
@@ -257,11 +263,13 @@ public class AuthController : ApiControllerBase
     {
         var key = TicketKey(dto.Ticket);
 
-        if (!_cache.TryGetValue(key, out int userId))
+        var rawUserId = await _cache.GetStringAsync(key, ct);
+        if (!int.TryParse(rawUserId, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var userId))
             return Error(401, "TICKET_INVALID",
                 "مهلت انتخاب نقش تمام شده؛ دوباره وارد شوید");
 
-        _cache.Remove(key);
+        await _cache.RemoveAsync(key, ct);
 
         var user = await Db.Users
             .FirstOrDefaultAsync(
@@ -349,6 +357,22 @@ public class AuthController : ApiControllerBase
             role,
             roles
         );
+    }
+
+    // ---------- Logout All ----------
+
+    // با افزایش TokenVersion همه‌ی توکن‌های صادرشده بی‌اعتبار می‌شوند
+    [HttpPost("logout-all")]
+    public async Task<IActionResult> LogoutAll(
+        CancellationToken ct)
+    {
+        var uid = CurrentUserId;
+
+        await Db.Users
+            .Where(u => u.Id == uid)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1), ct);
+
+        return NoContent();
     }
 
     // ---------- Change Password ----------

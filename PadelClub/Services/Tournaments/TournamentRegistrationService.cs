@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using PadelClub.Common;
 using PadelClub.Data;
 
 namespace PadelClub.Services;
@@ -73,31 +74,47 @@ public class TournamentRegistrationService(AppDbContext db, TournamentFinanceSer
     public async Task<ServiceResult<bool>> RespondAsync(int profileId, int tournamentId, int teamId, bool accept, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var team = await db.TournamentTeams.Include(x => x.Tournament)
+        var snapshot = await db.TournamentTeams.AsNoTracking().Include(x => x.Tournament)
             .FirstOrDefaultAsync(x => x.Id == teamId && x.TournamentId == tournamentId, ct);
-        if (team is null) return ServiceResult.Fail(404, "TEAM_NOT_FOUND", "تیم پیدا نشد");
-        if (team.Player2ProfileId != profileId) return ServiceResult.Fail(403, "FORBIDDEN", "این دعوت برای شما نیست");
-        if (team.Status != TournamentTeamStatus.PendingPartner) return ServiceResult.Fail(409, "INVALID_STATE", "این دعوت در انتظار پاسخ نیست");
+        if (snapshot is null) return ServiceResult.Fail(404, "TEAM_NOT_FOUND", "تیم پیدا نشد");
+        if (snapshot.Player2ProfileId != profileId) return ServiceResult.Fail(403, "FORBIDDEN", "این دعوت برای شما نیست");
+        if (snapshot.Status != TournamentTeamStatus.PendingPartner) return ServiceResult.Fail(409, "INVALID_STATE", "این دعوت در انتظار پاسخ نیست");
 
-        var t = team.Tournament;
+        var t = snapshot.Tournament;
         var open = t.Status == TournamentStatus.RegistrationOpen && t.RegistrationDeadline > now;
-        var registrantUserId = await db.PlayerProfiles.Where(p => p.Id == team.Player1ProfileId).Select(p => p.UserId).FirstAsync(ct);
+        var shouldRegister = accept && open;
+        var newStatus = shouldRegister ? TournamentTeamStatus.Registered : TournamentTeamStatus.Rejected;
 
-        if (accept && open)
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        // تغییر وضعیت به‌صورت شرطی: فقط یک درخواست می‌تواند از PendingPartner عبور کند
+        var claimed = await db.TournamentTeams
+            .Where(x => x.Id == teamId && x.TournamentId == tournamentId && x.Player2ProfileId == profileId
+                        && x.Status == TournamentTeamStatus.PendingPartner)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, newStatus)
+                .SetProperty(x => x.PartnerRespondedAt, now), ct);
+        if (claimed == 0)
+            return ServiceResult.Fail(409, "INVALID_STATE", "وضعیت این دعوت تغییر کرده است");
+
+        var registrantUserId = await db.PlayerProfiles.Where(p => p.Id == snapshot.Player1ProfileId).Select(p => p.UserId).FirstAsync(ct);
+
+        if (shouldRegister)
         {
-            team.Status = TournamentTeamStatus.Registered;
-            team.PartnerRespondedAt = now;
             Notifier.Add(db, registrantUserId, NotificationType.Tournament, "تیم کامل شد", $"هم‌تیمی شما دعوت تورنمنت «{t.Title}» را پذیرفت");
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return ServiceResult.Done();
         }
 
         // رد یا پذیرفتن بعد از بسته‌شدن ثبت‌نام
-        team.Status = TournamentTeamStatus.Rejected;
+        var team = await db.TournamentTeams.FirstAsync(x => x.Id == teamId, ct);
+        team.Status = newStatus;
         team.PartnerRespondedAt = now;
         await finance.RefundAsync(team, 100m, ct);
         Notifier.Add(db, registrantUserId, NotificationType.Tournament, "دعوت رد شد", $"دعوت شما برای تورنمنت «{t.Title}» تکمیل نشد و ورودیه برگشت");
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return accept ? ServiceResult.Fail(409, "REGISTRATION_CLOSED", "ثبت‌نام این تورنمنت بسته شده است") : ServiceResult.Done();
     }
@@ -106,24 +123,36 @@ public class TournamentRegistrationService(AppDbContext db, TournamentFinanceSer
     public async Task<ServiceResult<bool>> WithdrawAsync(int profileId, int tournamentId, int teamId, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var team = await db.TournamentTeams.Include(x => x.Tournament)
+        var snapshot = await db.TournamentTeams.AsNoTracking().Include(x => x.Tournament)
             .FirstOrDefaultAsync(x => x.Id == teamId && x.TournamentId == tournamentId, ct);
-        if (team is null || (team.Player1ProfileId != profileId && team.Player2ProfileId != profileId))
+        if (snapshot is null || (snapshot.Player1ProfileId != profileId && snapshot.Player2ProfileId != profileId))
             return ServiceResult.Fail(404, "TEAM_NOT_FOUND", "تیم پیدا نشد");
-        if (!ActiveTeams.Contains(team.Status)) return ServiceResult.Fail(409, "INVALID_STATE", "این تیم فعال نیست");
+        if (!ActiveTeams.Contains(snapshot.Status)) return ServiceResult.Fail(409, "INVALID_STATE", "این تیم فعال نیست");
 
-        var t = team.Tournament;
+        var t = snapshot.Tournament;
         if (t.Status is not (TournamentStatus.RegistrationOpen or TournamentStatus.RegistrationClosed))
             return ServiceResult.Fail(409, "TOURNAMENT_STARTED", "بعد از شروع تورنمنت انصراف ممکن نیست");
 
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        var claimed = await db.TournamentTeams
+            .Where(x => x.Id == teamId && x.TournamentId == tournamentId
+                        && ActiveTeams.Contains(x.Status)
+                        && (x.Player1ProfileId == profileId || x.Player2ProfileId == profileId))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, TournamentTeamStatus.Withdrawn), ct);
+        if (claimed == 0)
+            return ServiceResult.Fail(409, "INVALID_STATE", "وضعیت این تیم تغییر کرده است");
+
+        var team = await db.TournamentTeams.FirstAsync(x => x.Id == teamId, ct);
         team.Status = TournamentTeamStatus.Withdrawn;
         await finance.RefundAsync(team, now < t.RegistrationDeadline ? 100m : 0m, ct);
 
-        var otherId = team.Player1ProfileId == profileId ? team.Player2ProfileId : team.Player1ProfileId;
+        var otherId = snapshot.Player1ProfileId == profileId ? snapshot.Player2ProfileId : snapshot.Player1ProfileId;
         var otherUserId = await db.PlayerProfiles.Where(p => p.Id == otherId).Select(p => p.UserId).FirstAsync(ct);
         Notifier.Add(db, otherUserId, NotificationType.Tournament, "انصراف از تورنمنت", $"تیم شما از تورنمنت «{t.Title}» انصراف داد");
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return ServiceResult.Done();
     }
 

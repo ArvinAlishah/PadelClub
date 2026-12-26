@@ -1,7 +1,8 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using PadelClub.Common;
 using PadelClub.Data;
 namespace PadelClub.Controllers;
 
@@ -9,19 +10,9 @@ namespace PadelClub.Controllers;
 [Authorize(Policy = Policies.AdminOnly)]
 public class AdminUsersController : ApiControllerBase
 {
-    private readonly AuditService _audit;
-    private readonly AdminService _admin;
-
-    public AdminUsersController(AppDbContext db, AuditService audit, AdminService admin) : base(db)
+    public AdminUsersController(AppDbContext db) : base(db)
     {
-        _audit = audit;
-        _admin = admin;
     }
-
-    // نمای کلی یک کاربر: نقش‌ها، تعداد رزروها، آمار برد/باخت و وضعیت مربی
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult<AdminUserOverviewDto>> Overview(int id, CancellationToken ct)
-        => Respond(await _admin.UserOverviewAsync(id, ct));
 
     [HttpGet]
     public async Task<PagedResult<UserAdminDto>> Search([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
@@ -50,6 +41,8 @@ public class AdminUsersController : ApiControllerBase
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند نقش کاربران مدیریتی را تغییر دهد");
         var role = await Db.Roles.FirstOrDefaultAsync(r => r.DisplayName == dto.Role && r.IsActive, ct);
         if (role is null) return Error(400, "INVALID_ROLE", "نقش معتبر نیست");
 
@@ -59,8 +52,18 @@ public class AdminUsersController : ApiControllerBase
         else if (link.IsActive) return NoContent();
         else link.IsActive = true;
 
-        _audit.Record(CurrentUserId, "user.role.add", "User", id, null, new { dto.Role });
         user.TokenVersion++;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.role.add",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            NewValuesJson = AuditLogFactory.Json(new { role = role.DisplayName }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -73,6 +76,8 @@ public class AdminUsersController : ApiControllerBase
 
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند نقش کاربران مدیریتی را تغییر دهد");
 
         var links = await Db.UserRoles.Include(r => r.Role)
             .Where(r => r.UserId == id && r.IsActive).ToListAsync(ct);
@@ -81,47 +86,119 @@ public class AdminUsersController : ApiControllerBase
         if (links.Count == 1) return Error(400, "LAST_ROLE", "حذف آخرین نقش کاربر ممکن نیست");
 
         target.IsActive = false;
-        _audit.Record(CurrentUserId, "user.role.remove", "User", id, new { Role = role }, null);
         user.TokenVersion++;
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.role.remove",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { role = target.Role.DisplayName }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetOverview(int id, CancellationToken ct)
+    {
+        var user = await Db.Users.AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new
+            {
+                u.Id, u.Mobile, u.Name, u.LastName, u.Email, u.IsActive, u.LastLoginAt,
+                Roles = u.UserRoles.Where(r => r.IsActive).Select(r => r.Role.DisplayName).ToList(),
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (user is null) return NotFound();
+
+        var playerProfileId = await Db.PlayerProfiles.AsNoTracking()
+            .Where(p => p.UserId == id && p.IsActive)
+            .Select(p => (int?)p.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var bookings = playerProfileId is null
+            ? 0
+            : await Db.CourtBookings.CountAsync(b => b.BookerPlayerProfileId == playerProfileId, ct);
+
+        var isCoach = user.Roles.Contains(AppRoles.Coach);
+
+        var stats = playerProfileId is null
+            ? null
+            : await MatchStats.BuildAsync(Db, playerProfileId.Value, ct);
+
+        return Ok(new
+        {
+            user.Id, user.Mobile, user.Name, user.LastName, user.Email, user.IsActive, user.LastLoginAt,
+            user.Roles, Bookings = bookings, IsCoach = isCoach, Stats = stats,
+        });
+    }
+
     [HttpPost("{id:int}/deactivate")]
-    public async Task<IActionResult> Deactivate(int id, AdminReasonDto dto, CancellationToken ct)
+    public async Task<IActionResult> Deactivate(int id, [FromBody] UserActionDto? dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند کاربران مدیریتی را غیرفعال کند");
         if (user.Id == CurrentUserId) return Error(400, "SELF", "نمی‌توانید خودتان را غیرفعال کنید");
-        if (!await CanManageTargetAsync(id, ct)) return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند حساب ادمین را غیرفعال کند");
-        _audit.Record(CurrentUserId, "user.deactivate", "User", id, new { user.IsActive }, new { IsActive = false, Reason = dto.Reason.Trim() });
 
         user.IsActive = false;
         user.TokenVersion++;
+        await Db.SaveChangesAsync(ct);
+
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.deactivate",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { isActive = true }),
+            NewValuesJson = AuditLogFactory.Json(new { isActive = false, reason = dto?.Reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
     [HttpPost("{id:int}/activate")]
-    public async Task<IActionResult> Activate(int id, AdminReasonDto dto, CancellationToken ct)
+    public async Task<IActionResult> Activate(int id, [FromBody] UserActionDto? dto, CancellationToken ct)
     {
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null) return NotFound();
-        if (!await CanManageTargetAsync(id, ct)) return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند حساب ادمین را فعال کند");
-        _audit.Record(CurrentUserId, "user.activate", "User", id, new { user.IsActive }, new { IsActive = true, Reason = dto.Reason.Trim() });
+        if (await TargetHasPrivilegedRoleAsync(user.Id, ct) && !User.IsInRole(AppRoles.SuperAdmin))
+            return Error(403, "FORBIDDEN", "فقط SuperAdmin می‌تواند کاربران مدیریتی را فعال کند");
 
         user.IsActive = true;
+        await Db.SaveChangesAsync(ct);
+
+        Db.AuditLogs.Add(new AuditLog
+        {
+            UserId = CurrentUserId,
+            Action = "user.activate",
+            EntityType = "User",
+            EntityId = id.ToString(),
+            OldValuesJson = AuditLogFactory.Json(new { isActive = false }),
+            NewValuesJson = AuditLogFactory.Json(new { isActive = true, reason = dto?.Reason }),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            RequestId = HttpContext.TraceIdentifier,
+            CreatedAt = DateTime.UtcNow,
+        });
         await Db.SaveChangesAsync(ct);
         return NoContent();
     }
 
-    private static bool IsPrivileged(string role) => role is AppRoles.Admin or AppRoles.SuperAdmin;
+    public record UserActionDto(string? Reason);
 
-    // ادمین عادی نمی‌تواند حساب ادمین/سوپرادمین را دستکاری کند (جلوی افزایش دسترسی و قفل‌کردن مدیران)
-    private async Task<bool> CanManageTargetAsync(int targetUserId, CancellationToken ct)
-    {
-        if (User.IsInRole(AppRoles.SuperAdmin)) return true;
-        return !await Db.UserRoles.AnyAsync(r => r.UserId == targetUserId && r.IsActive
-            && (r.Role.DisplayName == AppRoles.Admin || r.Role.DisplayName == AppRoles.SuperAdmin), ct);
-    }
+    private Task<bool> TargetHasPrivilegedRoleAsync(int userId, CancellationToken ct)
+        => Db.UserRoles.AsNoTracking().AnyAsync(r => r.UserId == userId && r.IsActive
+            && (r.Role.DisplayName == AppRoles.SuperAdmin || r.Role.DisplayName == AppRoles.Admin), ct);
+
+    private static bool IsPrivileged(string role) => role is AppRoles.Admin or AppRoles.SuperAdmin;
 }

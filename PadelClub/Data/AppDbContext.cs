@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using PadelClub.Entities;
 using PadelClub.Enums;
 
@@ -62,8 +62,8 @@ public class AppDbContext : DbContext
     public DbSet<MatchPayment> MatchPayments => Set<MatchPayment>();
     public DbSet<MatchPlayerRating> MatchPlayerRatings => Set<MatchPlayerRating>();
     public DbSet<MatchResult> MatchResults => Set<MatchResult>();
-    public DbSet<MatchResultSet> MatchResultSets => Set<MatchResultSet>();
     public DbSet<MatchResultPlayer> MatchResultPlayers => Set<MatchResultPlayer>();
+    public DbSet<MatchResultSet> MatchResultSets => Set<MatchResultSet>();
     public DbSet<MatchRule> MatchRules => Set<MatchRule>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
@@ -100,6 +100,8 @@ public class AppDbContext : DbContext
     public DbSet<Wallet> Wallets => Set<Wallet>();
     public DbSet<WalletTopUp> WalletTopUps => Set<WalletTopUp>();
     public DbSet<WithdrawalRequest> WithdrawalRequests => Set<WithdrawalRequest>();
+    public DbSet<HomeSlide> HomeSlides => Set<HomeSlide>();
+    public DbSet<Feedback> Feedbacks => Set<Feedback>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

@@ -46,15 +46,26 @@ public class WalletController : ApiControllerBase
     public async Task<ActionResult<TopUpResultDto>> TopUp(TopUpDto dto, CancellationToken ct)
     {
         var wallet = await _wallets.GetOrCreateAsync(CurrentUserId, ct);
-        var req = await _payments.RequestAsync(dto.Amount, "شارژ کیف پول", ct);
-        if (!req.Success) return Error(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
 
+        // ابتدا رکورد Pending ذخیره می‌شود تا در صورت خطای درگاه پرداخت گم نشود
         var topUp = new WalletTopUp
         {
             WalletId = wallet.Id, Amount = dto.Amount, Status = TopUpStatus.Pending,
-            Gateway = _payments.GatewayName, Authority = req.Authority, CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow
         };
         Db.WalletTopUps.Add(topUp);
+        await Db.SaveChangesAsync(ct);
+
+        var req = await _payments.RequestAsync(dto.Amount, "شارژ کیف پول", ct);
+        if (!req.Success)
+        {
+            topUp.Status = TopUpStatus.Failed;
+            await Db.SaveChangesAsync(ct);
+            return Error(502, "GATEWAY_ERROR", req.Error ?? "خطا در اتصال به درگاه");
+        }
+
+        topUp.Authority = req.Authority;
+        topUp.Gateway = _payments.GatewayName;
         await Db.SaveChangesAsync(ct);
         return new TopUpResultDto(topUp.Id, req.PaymentUrl!);
     }
@@ -74,18 +85,22 @@ public class WalletController : ApiControllerBase
 
         var wallet = await _wallets.GetOrCreateAsync(uid, ct);
 
-        var since = DateTime.UtcNow.Date;
-        var today = await Db.WithdrawalRequests.Where(w => w.WalletId == wallet.Id && w.CreatedAt >= since
+        // بررسی سقف داخل تراکنش است تا دو درخواست هم‌زمان از سقف عبور نکنند
+        await using var tx = await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+        // سقف روزانه بر مبنای «روز تقویمی تهران» است؛ تاریخ UTC در ساعت ۰۳:۳۰ تهران عوض می‌شود
+        var now = DateTime.UtcNow;
+        var (dayStartUtc, dayEndUtc) = SlotService.LocalDayBoundsUtc(now, SlotService.IranTimeZone);
+        var today = await Db.WithdrawalRequests.Where(w => w.WalletId == wallet.Id
+                && w.CreatedAt >= dayStartUtc && w.CreatedAt < dayEndUtc
                 && w.Status != WithdrawalStatus.Rejected && w.Status != WithdrawalStatus.Failed)
             .SumAsync(w => (decimal?)w.Amount, ct) ?? 0m;
         if (today + dto.Amount > DailyWithdrawalLimit)
             return Error(409, "DAILY_LIMIT", "سقف برداشت روزانه تمام شده است");
 
-        await using var tx = await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-
         var request = new WithdrawalRequest
         {
-            WalletId = wallet.Id, Amount = dto.Amount, Iban = iban, Status = WithdrawalStatus.Pending, CreatedAt = DateTime.UtcNow
+            WalletId = wallet.Id, Amount = dto.Amount, Iban = iban, Status = WithdrawalStatus.Pending, CreatedAt = now
         };
         Db.WithdrawalRequests.Add(request);
         await Db.SaveChangesAsync(ct);
