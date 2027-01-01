@@ -3687,6 +3687,42 @@ namespace PadelClub.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.PlayerFollow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FollowerProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FollowingProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("RespondedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FollowerProfileId", "FollowingProfileId")
+                        .IsUnique();
+
+                    b.HasIndex("FollowingProfileId", "Status");
+
+                    b.ToTable("PlayerFollows", (string)null);
+                });
+
             modelBuilder.Entity("PadelClub.Entities.PlayerFriendship", b =>
                 {
                     b.Property<int>("Id")
@@ -3753,6 +3789,9 @@ namespace PadelClub.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("PreferredSide")
                         .HasColumnType("int");
 
@@ -3774,12 +3813,125 @@ namespace PadelClub.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Username")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Username")
+                        .IsUnique()
+                        .HasFilter("[Username] IS NOT NULL");
+
+                    b.ToTable("PlayerProfiles");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.Post", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Caption")
+                        .IsRequired()
+                        .HasMaxLength(2200)
+                        .HasColumnType("nvarchar(2200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MediaType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MediaUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorProfileId", "CreatedAt");
+
+                    b.ToTable("Posts", (string)null);
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PostComment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorProfileId");
+
+                    b.HasIndex("PostId", "CreatedAt");
+
+                    b.ToTable("PostComments", (string)null);
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PostLike", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AuthorProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PostId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorProfileId");
+
+                    b.HasIndex("PostId", "AuthorProfileId")
                         .IsUnique();
 
-                    b.ToTable("PlayerProfiles", (string)null);
+                    b.ToTable("PostLikes", (string)null);
                 });
 
             modelBuilder.Entity("PadelClub.Entities.PriceModifier", b =>
@@ -6299,6 +6451,25 @@ namespace PadelClub.Migrations
                     b.Navigation("Blocker");
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.PlayerFollow", b =>
+                {
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "Follower")
+                        .WithMany("FollowsInitiated")
+                        .HasForeignKey("FollowerProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "Following")
+                        .WithMany("FollowsReceived")
+                        .HasForeignKey("FollowingProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Follower");
+
+                    b.Navigation("Following");
+                });
+
             modelBuilder.Entity("PadelClub.Entities.PlayerFriendship", b =>
                 {
                     b.HasOne("PadelClub.Entities.PlayerProfile", "Player1")
@@ -6327,12 +6498,59 @@ namespace PadelClub.Migrations
             modelBuilder.Entity("PadelClub.Entities.PlayerProfile", b =>
                 {
                     b.HasOne("PadelClub.Entities.User", "User")
-                        .WithOne()
-                        .HasForeignKey("PadelClub.Entities.PlayerProfile", "UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.Post", b =>
+                {
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "Author")
+                        .WithMany("Posts")
+                        .HasForeignKey("AuthorProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PostComment", b =>
+                {
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PadelClub.Entities.Post", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PostLike", b =>
+                {
+                    b.HasOne("PadelClub.Entities.PlayerProfile", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PadelClub.Entities.Post", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
                 });
 
             modelBuilder.Entity("PadelClub.Entities.PriceModifier", b =>
@@ -6810,9 +7028,15 @@ namespace PadelClub.Migrations
 
                     b.Navigation("BlocksReceived");
 
+                    b.Navigation("FollowsInitiated");
+
+                    b.Navigation("FollowsReceived");
+
                     b.Navigation("FriendshipsAsPlayer1");
 
                     b.Navigation("FriendshipsAsPlayer2");
+
+                    b.Navigation("Posts");
                 });
 
             modelBuilder.Entity("PadelClub.Entities.Province", b =>

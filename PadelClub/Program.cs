@@ -132,6 +132,13 @@ namespace PadelClub
             builder.Services.AddScoped<TournamentManagementService>();
             builder.Services.AddScoped<IFileManager, FileManager>();
 
+            // شبکه اجتماعی
+            builder.Services.AddScoped<SocialProfileService>();
+            builder.Services.AddScoped<FollowService>();
+            builder.Services.AddScoped<PostService>();
+            builder.Services.AddScoped<LikeService>();
+            builder.Services.AddScoped<CommentService>();
+
             builder.Services.AddHostedService<HoldExpiryWorker>();
             builder.Services.AddScoped<PaymentReconciliationService>();
             builder.Services.AddHostedService<PaymentReconciliationWorker>();
