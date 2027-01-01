@@ -9,7 +9,7 @@ namespace PadelClub.Controllers;
 
 [Route("api/cart")]
 [Authorize]
-public class CartController(AppDbContext db, CartService cart) : ApiControllerBase(db)
+public class CartController(AppDbContext db, CartService cart, IdempotencyService idempotency) : ApiControllerBase(db)
 {
     [HttpGet]
     public async Task<ActionResult<CartDto>> Get(CancellationToken ct)
@@ -59,11 +59,20 @@ public class CartController(AppDbContext db, CartService cart) : ApiControllerBa
 
     [HttpPost("checkout")]
     [EnableRateLimiting("auth")]
-    public async Task<ActionResult<CheckoutResultDto>> Checkout(CheckoutDto dto, CancellationToken ct)
+    public async Task<ActionResult<CheckoutResultDto>> Checkout(CheckoutDto dto, CancellationToken ct,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
     {
         var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var outcome = await idempotency.BeginAsync(CurrentUserId, "cart-checkout", idempotencyKey,
+            IdempotencyService.HashPayload(dto), ct);
+        if (outcome.IsReplay) return IdempotencyService.ReplayResult(outcome.ReplayStatus!.Value, outcome.ReplayBody!);
+        if (outcome.TooLong) return Error(400, "IDEMPOTENCY_KEY_TOO_LONG", "کلید Idempotency بیش از حد طولانی است");
+        if (outcome.Conflict) return Error(409, "IDEMPOTENCY_KEY_CONFLICT", "این کلید Idempotency قبلاً با دادهٔ متفاوت استفاده شده است");
+
         var result = await cart.CheckoutAsync(CurrentUserId, profileId, dto, ct);
         if (!result.Ok) return Error(result.Status, result.Code!, result.Message!);
+        if (outcome.Claim is not null)
+            await idempotency.CompleteAsync(outcome.Claim, StatusCodes.Status201Created, result.Value, ct);
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 }

@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PadelClub.Data;
 using PadelClub.Dtos;
 using PadelClub.Entities;
@@ -14,33 +15,39 @@ public class GroupPaymentService
     private readonly AppDbContext _db;
     private readonly WalletService _wallets;
     private readonly ILogger<GroupPaymentService> _log;
+    private readonly PaymentOptions _options;
 
-    private static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(60);
-
-    public GroupPaymentService(AppDbContext db, WalletService wallets, ILogger<GroupPaymentService> log)
+    public GroupPaymentService(AppDbContext db, WalletService wallets, ILogger<GroupPaymentService> log,
+        IOptions<PaymentOptions>? paymentOptions = null)
     {
         _db = db;
         _wallets = wallets;
         _log = log;
+        _options = paymentOptions?.Value ?? new PaymentOptions();
     }
 
+    // توکن فقط حروف بزرگ هگز تا در ستون (کولیشن نا حساس به حروف) همیشه تطبیق یکتا بدهد
     public static string NewToken()
-        => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        => Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 
-    // تقسیم مساوی: باقی‌ماندهٔ گرد کردن به ترتیب شرکت‌کنندگان اضافه می‌شود تا جمع سهم‌ها دقیقاً برابر کل باشد
+    // سازندهٔ پرداخت گروهی هم به‌عنوان یکی از شرکت‌کننده‌ها وارد می‌شود (CreateAsync) و
+    // سهمش را دقیقاً مثل بقیه از مسیر پرداخت سهم شرکت‌کننده (InitiateSharePaymentAsync) می‌پردازد.
+    // تقسیم مساوی فقط با تومان صحیح: باقی‌ماندهٔ تقسیم (+۱ تومان) به‌ترتیب شرکت‌کنندگان اضافه می‌شود
+    // مثال: ۱۰۰٬۰۰۰ بین ۳ نفر → ۳۳٬۳۳۴ + ۳۳٬۳۳۳ + ۳۳٬۳۳۳
     public static List<decimal> SplitEqual(decimal total, int count)
     {
         if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (total <= 0) throw new ArgumentOutOfRangeException(nameof(total));
+        if (total != Math.Floor(total))
+            throw new ArgumentException("TOTAL_NOT_WHOLE_TOMAN", nameof(total));
 
-        var shares = new List<decimal>();
-        var baseShare = Math.Floor(total * 100 / count) / 100;
-        var remainder = Math.Round((total - baseShare * count) * 100) / 100;
-        var perUnit = Math.Round(remainder * 100);
+        var whole = (long)total;
+        var baseShare = whole / count;
+        var remainder = (int)(whole % count);
+
+        var shares = new List<decimal>(count);
         for (var i = 0; i < count; i++)
-            shares.Add(baseShare + (i < perUnit ? 0.01m : 0m));
+            shares.Add(baseShare + (i < remainder ? 1m : 0m));
         return shares;
     }
 
@@ -79,8 +86,9 @@ public class GroupPaymentService
             if (dto.CustomShares is null || dto.CustomShares.Count != userIds.Count)
                 return ServiceResult<GroupPaymentDto>.Fail(400, "INVALID_CUSTOM_SHARES", "برای هر پرداخت‌کننده مبلغ لازم است");
             shares = userIds.Select(id => dto.CustomShares[id]).ToList();
-            if (shares.Any(s => s <= 0))
-                return ServiceResult<GroupPaymentDto>.Fail(400, "INVALID_CUSTOM_SHARES", "مبلغ هر سهم باید مثبت باشد");
+            // قیمت سفارش همیشه تومان صحیح است؛ سهم اعشاری در مقیاس تومان معنا ندارد
+            if (shares.Any(s => s != Math.Floor(s) || s <= 0))
+                return ServiceResult<GroupPaymentDto>.Fail(400, "INVALID_CUSTOM_SHARES", "مبلغ هر سهم باید تومان صحیح و مثبت باشد");
             if (shares.Sum() != total)
                 return ServiceResult<GroupPaymentDto>.Fail(400, "SHARES_MISMATCH", "جمع سهم‌ها باید دقیقاً برابر مبلغ سفارش باشد");
         }
@@ -98,8 +106,8 @@ public class GroupPaymentService
             TotalAmount = total,
             Status = GroupPaymentStatus.Pending,
             InvitationToken = NewToken(),
-            TokenExpiresAt = now.Add(TokenTtl),
-            ExpiresAt = now.Add(DefaultTtl),
+            TokenExpiresAt = now.AddMinutes(_options.InviteTokenExpiryMinutes),
+            ExpiresAt = now.AddMinutes(_options.GroupPaymentExpiryMinutes),
             CreatedAt = now
         };
 
@@ -124,19 +132,30 @@ public class GroupPaymentService
         if (group is null)
             return ServiceResult<GroupPaymentDto>.Fail(404, "GROUP_PAYMENT_NOT_FOUND", "پرداخت گروهی پیدا نشد");
 
+        // دسترسی غیرعضو مثل منبع ناموجود گزارش می‌شود تا وجود سفارش خصوصی لو نرود
         if (group.CreatorUserId != userId && !group.Participants.Any(p => p.UserId == userId))
-            return ServiceResult<GroupPaymentDto>.Fail(403, "NOT_A_PARTICIPANT", "دسترسی ندارید");
+            return ServiceResult<GroupPaymentDto>.Fail(404, "GROUP_PAYMENT_NOT_FOUND", "پرداخت گروهی پیدا نشد");
 
         return ServiceResult<GroupPaymentDto>.Success(ToDto(group));
     }
 
-    // ورود با توکن دعوت؛ توکن منقضی پذیرفته نمی‌شود
-    public async Task<ServiceResult<GroupPaymentDto>> GetByTokenAsync(string token, CancellationToken ct)
+    // ورود با توکن دعوت: جست‌وجو فقط با (orderId, token)؛ توکن ناشناس/نامنطبق = 404،
+    // توکن منقضی یا گروه منقضی = 410؛ پاسخ فقط شامل اطلاعات لازم برای پرداخت سهم خودِ دعوت‌شونده است
+    public async Task<ServiceResult<InviteeGroupPaymentDto>> GetByTokenAsync(int orderId, string token, int? viewerUserId, CancellationToken ct)
     {
-        var group = await _db.GroupPayments.Include(g => g.Participants).FirstOrDefaultAsync(g => g.InvitationToken == token, ct);
+        var group = await _db.GroupPayments
+            .Include(g => g.Participants)
+            .Include(g => g.Order).ThenInclude(o => o.Items)
+            .Include(g => g.Order).ThenInclude(o => o.CourtSlots)
+            .FirstOrDefaultAsync(g => g.OrderId == orderId && g.InvitationToken == token, ct);
         if (group is null)
-            return ServiceResult<GroupPaymentDto>.Fail(404, "GROUP_PAYMENT_NOT_FOUND", "پرداخت گروهی پیدا نشد");
-        return ServiceResult<GroupPaymentDto>.Success(ToDto(group));
+            return ServiceResult<InviteeGroupPaymentDto>.Fail(404, "GROUP_PAYMENT_NOT_FOUND", "پرداخت گروهی پیدا نشد");
+
+        var now = DateTime.UtcNow;
+        if (group.TokenExpiresAt <= now || group.ExpiresAt <= now)
+            return ServiceResult<InviteeGroupPaymentDto>.Fail(410, "GROUP_PAYMENT_EXPIRED", "مهلت پرداخت گروهی گذشته است");
+
+        return ServiceResult<InviteeGroupPaymentDto>.Success(ToInviteeDto(group, viewerUserId));
     }
 
     // پرداخت سهم توسط شرکت‌کننده؛ فقط برای گروه Pending و توکن معتبر
@@ -146,10 +165,12 @@ public class GroupPaymentService
         var group = await _db.GroupPayments.Include(g => g.Participants).FirstOrDefaultAsync(g => g.Id == groupPaymentId, ct);
         if (group is null)
             return ServiceResult<SharePayInitiationDto>.Fail(404, "GROUP_PAYMENT_NOT_FOUND", "پرداخت گروهی پیدا نشد");
+
+        var now = DateTime.UtcNow;
+        if (group.ExpiresAt <= now || group.Status == GroupPaymentStatus.Expired)
+            return ServiceResult<SharePayInitiationDto>.Fail(410, "GROUP_PAYMENT_EXPIRED", "مهلت پرداخت گروهی گذشته است");
         if (group.Status != GroupPaymentStatus.Pending)
             return ServiceResult<SharePayInitiationDto>.Fail(409, "GROUP_PAYMENT_NOT_PAYABLE", "این پرداخت گروهی قابل پرداخت نیست");
-        if (group.ExpiresAt <= DateTime.UtcNow)
-            return ServiceResult<SharePayInitiationDto>.Fail(410, "GROUP_PAYMENT_EXPIRED", "مهلت پرداخت گروهی گذشته است");
 
         var participant = group.Participants.FirstOrDefault(p => p.UserId == userId);
         if (participant is null)
@@ -309,5 +330,22 @@ public class GroupPaymentService
             Status = p.Status.ToString(),
             PaidAt = p.PaidAt
         }).ToList()
+    };
+
+    // خروجی امن برای صفحهٔ دعوت‌نامه: بدون شناسهٔ کاربران، زمان‌های پرداخت یا توکن
+    private static InviteeGroupPaymentDto ToInviteeDto(GroupPayment g, int? viewerUserId) => new()
+    {
+        OrderId = g.OrderId,
+        Status = g.Status.ToString(),
+        ItemCount = g.Order?.Items?.Sum(i => i.Quantity) ?? 0,
+        CourtSlotCount = g.Order?.CourtSlots?.Count ?? 0,
+        TotalAmount = g.TotalAmount,
+        ExpiresAt = g.ExpiresAt,
+        MyShareAmount = viewerUserId is { } uid
+            ? g.Participants.FirstOrDefault(p => p.UserId == uid)?.ShareAmount
+            : null,
+        MyShareStatus = viewerUserId is { } uid2
+            ? g.Participants.FirstOrDefault(p => p.UserId == uid2)?.Status.ToString()
+            : null
     };
 }

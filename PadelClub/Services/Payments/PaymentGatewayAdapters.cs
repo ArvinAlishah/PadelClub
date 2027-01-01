@@ -75,7 +75,13 @@ public class SnappPayGateway : IPaymentGateway
     }
 
     // سیستم به تومان است؛ اکثر PSPهای ایرانی ریال می‌خواهند
-    private static long ToRial(decimal toman) => (long)(toman * 10);
+    private static long ToRial(decimal toman)
+    {
+        var rial = toman * 10;
+        if (rial != Math.Floor(rial))
+            throw new InvalidOperationException($"AMOUNT_NOT_WHOLE_RIAL: {toman} Toman is not a whole Rial amount");
+        return (long)rial;
+    }
 }
 
 // دیجی‌پی؛ فعال‌سازی واقعی پس از دریافت مستندات و اعتبارنامه رسمی
@@ -148,5 +154,11 @@ public class DigiPayGateway : IPaymentGateway
         }
     }
 
-    private static long ToRial(decimal toman) => (long)(toman * 10);
+    private static long ToRial(decimal toman)
+    {
+        var rial = toman * 10;
+        if (rial != Math.Floor(rial))
+            throw new InvalidOperationException($"AMOUNT_NOT_WHOLE_RIAL: {toman} Toman is not a whole Rial amount");
+        return (long)rial;
+    }
 }

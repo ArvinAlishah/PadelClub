@@ -23,6 +23,40 @@ public class PaymentsController : ApiControllerBase
         _payments = payments; _bookings = bookings; _wallets = wallets; _orders = orders; _orchestrator = orchestrator;
     }
 
+    // وضعیت یک تراکنش برای صاحبش؛ تراکنش ناموجود یا متعلق به کاربر دیگر = 404 تا وجودش لو نرود
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<PaymentStatusDto>> GetStatus(int id, CancellationToken ct)
+    {
+        var tx = await Db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tx is null) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var isOwner = await IsTransactionOwnerAsync(tx, ct);
+        if (!isOwner && !IsAdmin) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        return Ok(new PaymentStatusDto
+        {
+            PaymentId = tx.Id,
+            EntityType = tx.Kind.ToString(),
+            EntityId = tx.ReferenceId,
+            GatewayKey = tx.Gateway,
+            Status = tx.Status.ToString(),
+            AmountToman = tx.Amount,
+            VerifiedAt = tx.VerifiedAt,
+            CanRetry = tx.Status is PaymentTransactionStatus.Failed or PaymentTransactionStatus.TimedOut,
+            ReferenceCode = tx.TrackingCode
+        });
+    }
+
+    private Task<bool> IsTransactionOwnerAsync(PaymentTransaction tx, CancellationToken ct)
+        => tx.Kind switch
+        {
+            PaymentTransactionKind.Order => Db.Orders.AnyAsync(o => o.Id == tx.ReferenceId && o.UserId == CurrentUserId, ct),
+            PaymentTransactionKind.GroupPaymentShare => Db.GroupPayments.AnyAsync(
+                g => g.Id == tx.ReferenceId &&
+                     (g.CreatorUserId == CurrentUserId || g.Participants.Any(p => p.UserId == CurrentUserId)), ct),
+            _ => Task.FromResult(false)
+        };
+
     [HttpGet("callback"), AllowAnonymous]
     public async Task<IActionResult> Callback([FromQuery] string? authority, [FromQuery] string? status, CancellationToken ct)
     {

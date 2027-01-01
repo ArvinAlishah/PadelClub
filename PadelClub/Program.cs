@@ -109,6 +109,7 @@ namespace PadelClub
             builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<SnappPayGateway>());
             builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<DigiPayGateway>());
             builder.Services.AddScoped<PaymentGatewayFactory>();
+            builder.Services.AddScoped<IdempotencyService>();
             builder.Services.AddScoped<PaymentOrchestrator>();
             builder.Services.AddScoped<GroupPaymentService>();
             builder.Services.AddScoped<InventoryReservationService>();
@@ -176,7 +177,20 @@ namespace PadelClub
                 options.SwaggerDoc("v1", new OpenApiInfo
                 {
                     Title = "PadelClub API",
-                    Version = "v1"
+                    Version = "v1",
+                    Description = """
+                        واحد پول همهٔ مبالغ: تومان (Toman). درگاه زرین‌پال مقدار را به ریال تبدیل می‌کند (×۱۰).
+
+                        مقادیر OrderStatus:
+                        Pending = 1, Paid = 2, Delivered = 3, Cancelled = 4,
+                        Refunded = 5, PartiallyPaid = 6, Expired = 7
+
+                        مقادیر PaymentTransactionStatus: Pending = 1, Verified = 2, Failed = 3
+                        مقادیر GroupPaymentStatus: Pending = 1, Completed = 2, Cancelled = 3, Expired = 4
+
+                        درخواست‌های مالی (checkout، order pay، group-share pay) هدر اختیاری Idempotency-Key می‌پذیرند:
+                        همان کاربر + همان کلید + همان بدنه، نتیجهٔ اصلی را برمی‌گرداند؛ همان کلید با بدنهٔ متفاوت 409.
+                        """
                 });
 
                 options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

@@ -1,7 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
+using System.Reflection;
+using System.Security.Claims;
 using PadelClub.Data;
+using PadelClub.Controllers;
 using PadelClub.Dtos;
 using PadelClub.Entities;
 using PadelClub.Enums;
@@ -19,17 +24,45 @@ public class GroupPaymentTests
     [Fact]
     public void Equal_split_rounding_shares_sum_exactly_to_total()
     {
-        // ۱۰۰ تومان بین ۳ نفر: ۳۳.۳۴ + ۳۳.۳۳ + ۳۳.۳۳ = ۱۰۰.۰۰
-        var shares = GroupPaymentService.SplitEqual(100m, 3);
+        // ۱۰۰٬۰۰۰ تومان بین ۳ نفر: ۳۳٬۳۳۴ + ۳۳٬۳۳۳ + ۳۳٬۳۳۳ (باقی‌مانده به نفرات اول)
+        var shares = GroupPaymentService.SplitEqual(100_000m, 3);
         Assert.Equal(3, shares.Count);
-        Assert.Equal(100m, shares.Sum());
-        Assert.Equal(33.34m, shares[0]);
-        Assert.Equal(33.33m, shares[1]);
+        Assert.Equal(100_000m, shares.Sum());
+        Assert.Equal(33_334m, shares[0]);
+        Assert.Equal(33_333m, shares[1]);
+        Assert.Equal(33_333m, shares[2]);
 
-        // ۱۰۱.۱۱ بین ۴ نفر
-        var shares2 = GroupPaymentService.SplitEqual(101.11m, 4);
-        Assert.Equal(101.11m, shares2.Sum());
-        Assert.All(shares2, s => Assert.True(s > 0));
+        // ۱۰۰٬۰۰۱ بین ۳ نفر: ۳۳٬۳۳۴ + ۳۳٬۳۳۴ + ۳۳٬۳۳۳
+        var shares2 = GroupPaymentService.SplitEqual(100_001m, 3);
+        Assert.Equal(100_001m, shares2.Sum());
+        Assert.Equal(33_334m, shares2[0]);
+        Assert.Equal(33_334m, shares2[1]);
+        Assert.Equal(33_333m, shares2[2]);
+
+        // تقسیم دقیق بدون باقی‌مانده
+        var shares3 = GroupPaymentService.SplitEqual(90m, 2);
+        Assert.Equal([45m, 45m], shares3);
+    }
+
+    [Fact]
+    public void Equal_split_rejects_fractional_toman_total()
+    {
+        Assert.Throws<ArgumentException>(() => GroupPaymentService.SplitEqual(100.50m, 3));
+    }
+
+    [Fact]
+    public void ToRial_accepts_whole_rial_and_rejects_fraction()
+    {
+        var method = typeof(ZarinpalGateway).GetMethod("ToRial",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+
+        // ۱۰۰ تومان = ۱٬۰۰۰ ریال (مثل سلوک فعلی)
+        Assert.Equal(1000L, method!.Invoke(null, [100m]));
+
+        // ۱۰۰.۰۵ تومان = ۱٬۰۰۰.۵ ریال؛ نباید بی‌صدا قطع شود
+        Assert.Throws<TargetInvocationException>(
+            () => method!.Invoke(null, [100.05m]));
     }
 
     [Fact]
@@ -216,6 +249,289 @@ public class GroupPaymentTests
 
         var wallet = await db.Wallets.SingleAsync(w => w.UserId == p2.Id);
         Assert.Equal(45m, wallet.Balance);
+    }
+
+    // ---------- BE-PAY-FIX-01 ----------
+
+    [Fact]
+    public async Task Invite_token_lookup_scopes_by_order_and_token_and_hides_participants()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var creator = await NewUserAsync(db, "09130000061");
+        var p2 = await NewUserAsync(db, "09130000062");
+        var order = await NewPendingOrderAsync(db, creator.Id, 100m);
+
+        var svc = Svc(db, new WalletService(db));
+        var created = await svc.CreateAsync(creator.Id, new CreateGroupPaymentDto
+        {
+            OrderId = order.Id, SplitType = GroupPaymentSplitType.Equal, ParticipantUserIds = [p2.Id]
+        }, default);
+        Assert.True(created.Ok, created.Message);
+
+        var token = (await db.GroupPayments.SingleAsync()).InvitationToken;
+
+        // توکن معتبر: فقط خلاصهٔ بدون PII
+        var ok = await svc.GetByTokenAsync(order.Id, token, null, default);
+        Assert.True(ok.Ok, ok.Message);
+        Assert.Equal(100m, ok.Value.TotalAmount);
+        Assert.Equal(1, ok.Value.ItemCount); // سفارش یک قلم با تعداد ۱
+        Assert.Null(ok.Value.MyShareAmount); // بدون ورود
+
+        // توکن درست با orderId غلط → 404
+        var wrongOrder = await svc.GetByTokenAsync(order.Id + 1, token, null, default);
+        Assert.False(wrongOrder.Ok);
+        Assert.Equal(404, wrongOrder.Status);
+
+        // توکن ناشناس → 404
+        var unknown = await svc.GetByTokenAsync(order.Id, "no-such-token", null, default);
+        Assert.False(unknown.Ok);
+        Assert.Equal(404, unknown.Status);
+
+        // توکن منقضی → 410
+        var group = await db.GroupPayments.SingleAsync();
+        group.TokenExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        var expiredToken = await svc.GetByTokenAsync(order.Id, token, null, default);
+        Assert.False(expiredToken.Ok);
+        Assert.Equal(410, expiredToken.Status);
+    }
+
+    [Fact]
+    public async Task Expired_group_returns_410_on_token_lookup_and_share_pay_even_after_worker_marks_expired()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var creator = await NewUserAsync(db, "09130000071");
+        var order = await NewPendingOrderAsync(db, creator.Id, 90m);
+
+        var svc = Svc(db, new WalletService(db));
+        var created = await svc.CreateAsync(creator.Id, new CreateGroupPaymentDto
+        {
+            OrderId = order.Id, SplitType = GroupPaymentSplitType.Equal, ParticipantUserIds = [creator.Id]
+        }, default);
+        Assert.True(created.Ok, created.Message);
+
+        // با ورود کاربر (سازنده = تنها شرکت‌کننده؛ CreatorAsync او را در participantها می‌آورد)
+        // سهم او کل مبلغ است
+        var seen = await svc.GetByTokenAsync(order.Id, (await db.GroupPayments.SingleAsync()).InvitationToken, creator.Id, default);
+        Assert.True(seen.Ok, seen.Message);
+        Assert.Equal(90m, seen.Value.MyShareAmount);
+        Assert.Equal("Pending", seen.Value.MyShareStatus);
+
+        // گروه را موقتاً به گذشته می‌بریم تا کارر آن را منقضی کند
+        var groupRow = await db.GroupPayments.SingleAsync();
+        groupRow.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+
+        // کارر منقضی می‌کند
+        await svc.ExpireDueAsync(default);
+        Assert.Equal(GroupPaymentStatus.Expired, (await db.GroupPayments.SingleAsync()).Status);
+
+        // lookup توکن بعد از انقضای گروه → 410 (نه 409)
+        var token = (await db.GroupPayments.SingleAsync()).InvitationToken;
+        var afterWorker = await svc.GetByTokenAsync(order.Id, token, null, default);
+        Assert.False(afterWorker.Ok);
+        Assert.Equal(410, afterWorker.Status);
+
+        // آغاز پرداخت سهم روی گروه منقضی‌شده توسط کارر → 410
+        var pay = await svc.InitiateSharePaymentAsync((await db.GroupPayments.SingleAsync()).Id, creator.Id, "Sandbox", false, default);
+        Assert.False(pay.Ok);
+        Assert.Equal(410, pay.Status);
+        Assert.Equal("GROUP_PAYMENT_EXPIRED", pay.Code);
+    }
+
+    [Fact]
+    public async Task Nonparticipant_get_of_group_returns_404_not_403()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var creator = await NewUserAsync(db, "09130000081");
+        var outsider = await NewUserAsync(db, "09130000082");
+        var order = await NewPendingOrderAsync(db, creator.Id, 80m);
+
+        var svc = Svc(db, new WalletService(db));
+        var created = await svc.CreateAsync(creator.Id, new CreateGroupPaymentDto
+        {
+            OrderId = order.Id, SplitType = GroupPaymentSplitType.Equal, ParticipantUserIds = [creator.Id]
+        }, default);
+        Assert.True(created.Ok, created.Message);
+
+        var forbidden = await svc.GetForUserAsync(created.Value.Id, outsider.Id, default);
+        Assert.False(forbidden.Ok);
+        Assert.Equal(404, forbidden.Status); // قبلاً 403 بود؛ وجود سفارش خصوصی لو نمی‌رود
+
+        // سازنده هنوز دسترسی دارد
+        var owner = await svc.GetForUserAsync(created.Value.Id, creator.Id, default);
+        Assert.True(owner.Ok, owner.Message);
+    }
+
+    [Fact]
+    public async Task RefreshHoldsForGateway_renews_court_hold_and_inventory_reservation_together()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var creator = await NewUserAsync(db, "09130000091");
+        var order = await NewPendingOrderAsync(db, creator.Id, 70m);
+
+        var reservations = new InventoryReservationService(db, NullLogger<InventoryReservationService>.Instance);
+        await reservations.ReserveForOrderAsync(order,
+            await db.OrderItems.Where(i => i.OrderId == order.Id).ToListAsync(), default);
+        var reservation = await db.InventoryReservations.SingleAsync(r => r.OrderId == order.Id);
+        reservation.ExpiresAt = DateTime.UtcNow.AddMinutes(2); // تقریباً منقضی
+        await db.SaveChangesAsync();
+
+        var orders = new OrderService(db, new WalletService(db),
+            null, Microsoft.Extensions.Options.Options.Create(new PaymentOptions()));
+        await orders.RefreshHoldsForGatewayAsync(order, default);
+
+        // رزرو موجودی به مهلت کامل تمدید شده است
+        var renewed = await db.InventoryReservations.SingleAsync(r => r.OrderId == order.Id);
+        Assert.True(renewed.ExpiresAt > DateTime.UtcNow.AddMinutes(15),
+            $"renewed.ExpiresAt={renewed.ExpiresAt:O}"); // ۲۰ دقیقه پیش‌فرض
+    }
+
+    [Fact]
+    public async Task Payment_status_endpoint_returns_owner_200_and_foreign_or_missing_404()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var owner = await NewUserAsync(db, "09130000101");
+        var stranger = await NewUserAsync(db, "09130000102");
+        var order = await NewPendingOrderAsync(db, owner.Id, 120m);
+
+        db.PaymentTransactions.Add(new PaymentTransaction
+        {
+            Kind = PaymentTransactionKind.Order, ReferenceId = order.Id,
+            Gateway = "Sandbox", Amount = 120m, Status = PaymentTransactionStatus.Failed,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        var txId = (await db.PaymentTransactions.SingleAsync()).Id;
+
+        var controller = WithUserPay(MakePaymentsController(db), owner.Id);
+
+        var ok = await controller.GetStatus(txId, default);
+        var okValue = Assert.IsType<PaymentStatusDto>(Assert.IsType<OkObjectResult>(ok.Result!).Value);
+        Assert.Equal(PaymentTransactionKind.Order.ToString(), okValue.EntityType);
+        Assert.Equal(order.Id, okValue.EntityId);
+        Assert.Equal(120m, okValue.AmountToman);
+        Assert.True(okValue.CanRetry);
+
+        // کاربر دیگر → 404 (نه 403)؛ خطا به‌شکل استاندارد پروژه است
+        var strangerController = WithUserPay(MakePaymentsController(db), stranger.Id);
+        var foreign = await strangerController.GetStatus(txId, default);
+        Assert.Equal(404, Assert.IsType<ObjectResult>(foreign.Result).StatusCode);
+
+        // تراکنش ناموجود → 404
+        var missing = await controller.GetStatus(txId + 999, default);
+        Assert.Equal(404, Assert.IsType<ObjectResult>(missing.Result).StatusCode);
+    }
+
+    private static PaymentsController MakePaymentsController(TestAppDbContext db)
+        => new(db,
+            new PaymentService(new FakeGateway(), Microsoft.Extensions.Options.Options.Create(new PaymentOptions())),
+            new BookingService(db, new SlotService(db), new WalletService(db),
+                new PaymentService(new FakeGateway(), Microsoft.Extensions.Options.Options.Create(new PaymentOptions()))),
+            new WalletService(db),
+            new OrderService(db, new WalletService(db)),
+            new PaymentOrchestrator(db, new PaymentGatewayFactory(
+                new IPaymentGateway[] { new FakeGateway() },
+                Microsoft.Extensions.Options.Options.Create(new PaymentOptions())),
+                NullLogger<PaymentOrchestrator>.Instance));
+
+    [Fact]
+    public async Task Idempotency_key_on_order_pay_replays_same_result_and_conflicts_on_different_payload()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var owner = await NewUserAsync(db, "09130000111");
+        var order = await NewPendingOrderAsync(db, owner.Id, 100m);
+
+        var svc = new IdempotencyService(db);
+        var dto = new OrderPayDto { Method = PaymentMethod.Wallet };
+        var hash = IdempotencyService.HashPayload(dto);
+
+        var first = await svc.BeginAsync(owner.Id, $"order-pay:{order.Id}", "key-1", hash, default);
+        Assert.False(first.IsReplay);
+        Assert.NotNull(first.Claim);
+
+        // همان کلید + همان payload → مصرف مجدد بعد از ثبت نتیجه
+        await svc.CompleteAsync(first.Claim!, 200, new { ok = true }, default);
+        var replay = await svc.BeginAsync(owner.Id, $"order-pay:{order.Id}", "key-1", hash, default);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(200, replay.ReplayStatus);
+
+        // همان کلید + payload متفاوت → تداخل
+        var conflict = await svc.BeginAsync(owner.Id, $"order-pay:{order.Id}", "key-1",
+            IdempotencyService.HashPayload(new OrderPayDto { Method = PaymentMethod.Gateway }), default);
+        Assert.True(conflict.Conflict);
+
+        // همان کلید برای کاربر دیگر → کلید مستقل است
+        var stranger = await NewUserAsync(db, "09130000112");
+        var otherUser = await svc.BeginAsync(stranger.Id, $"order-pay:{order.Id}", "key-1", hash, default);
+        Assert.False(otherUser.IsReplay);
+        Assert.False(otherUser.Conflict);
+
+        // فقط یک رکورد برای صاحب اصلی + یک رکورد برای کاربر دوم
+        Assert.Equal(2, await db.IdempotencyRecords.CountAsync());
+    }
+
+    [Fact]
+    public async Task Idempotency_key_on_checkout_replays_without_second_order()
+    {
+        using var fixture = new TestDb();
+        await using var db = fixture.Create();
+        var owner = await NewUserAsync(db, "09130000121");
+        var profile = await NewProfileAsync(db, owner.Id);
+        var club = await db.Clubs.FirstAsync();
+        var product = await NewProductAsync(db, club.Id, 50m);
+        var cart = new Cart { PlayerProfileId = profile.Id, Status = CartStatus.Active, CreatedAt = DateTime.UtcNow };
+        db.Carts.Add(cart);
+        await db.SaveChangesAsync();
+        db.CartItems.Add(new CartItem
+        {
+            CartId = cart.Id, ProductId = product.Id, ClubId = club.Id, Quantity = 2, QuotedPrice = 50m
+        });
+        await db.SaveChangesAsync();
+
+        var svc = new IdempotencyService(db);
+        var dto = new CheckoutDto { DeliveryAddress = "addr" };
+        var hash = IdempotencyService.HashPayload(dto);
+
+        // first claim
+        var first = await svc.BeginAsync(owner.Id, "cart-checkout", "co-1", hash, default);
+        Assert.NotNull(first.Claim);
+        // checkout واقعی یک بار اجرا می‌شود
+        var cartService = new CartService(db, new SlotService(db), fixture.Bookings(db), TimeProvider.System);
+        var checkout = await cartService.CheckoutAsync(owner.Id, profile.Id, dto, default);
+        Assert.True(checkout.Ok, checkout.Message);
+        await svc.CompleteAsync(first.Claim!, 201, checkout.Value, default);
+
+        // تلاش دوباره با همان کلید → نتیجهٔ ذخیره‌شده، بدون سفارش دوم
+        var replay = await svc.BeginAsync(owner.Id, "cart-checkout", "co-1", hash, default);
+        Assert.True(replay.IsReplay);
+        Assert.Equal(201, replay.ReplayStatus);
+        Assert.Equal(1, await db.Orders.CountAsync(o => o.UserId == owner.Id));
+    }
+
+    private static T WithUserPay<T>(T controller, int userId, params string[] roles) where T : ControllerBase
+    {
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId.ToString()) };
+        claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
+        controller.ControllerContext.HttpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test"))
+        };
+        return controller;
+    }
+
+    private static async Task<PlayerProfile> NewProfileAsync(TestAppDbContext db, int userId)
+    {
+        var profile = new PlayerProfile { UserId = userId };
+        db.PlayerProfiles.Add(profile);
+        await db.SaveChangesAsync();
+        return profile;
     }
 
     private static async Task<Product> NewProductAsync(TestAppDbContext db, int clubId, decimal price)

@@ -188,9 +188,9 @@ public class RegressionTests
         var controller = WithUser(new OrdersController(db, wallets, payments,
             new OrderService(db, wallets), new PaymentGatewayFactory(
                 new[] { new FakeGateway() }, Options.Create(new PaymentOptions())),
-            Options.Create(new PaymentOptions())), userId);
+            Options.Create(new PaymentOptions()), new IdempotencyService(db)), userId);
 
-        var response = await controller.Pay(order.Id, new OrderPayDto { Method = PaymentMethod.Gateway }, CancellationToken.None);
+        var response = await controller.Pay(order.Id, new OrderPayDto { Method = PaymentMethod.Gateway }, CancellationToken.None, null);
         var error = Assert.IsType<ObjectResult>(response.Result);
         Assert.Equal(409, error.StatusCode);
 
@@ -347,7 +347,7 @@ public class RegressionTests
             new PaymentService(new FakeGateway(), Options.Create(new PaymentOptions())),
             new OrderService(db, wallets), new PaymentGatewayFactory(
                 new[] { new FakeGateway() }, Options.Create(new PaymentOptions())),
-            Options.Create(new PaymentOptions()));
+            Options.Create(new PaymentOptions()), new IdempotencyService(db));
 
         var sql = controller.MineQuery(7).ToQueryString();
 
@@ -862,7 +862,7 @@ public class RegressionTests
         var toRemove = cart.Items.Single(i => i.ProductId == first.Id);
         var keep = cart.Items.Single(i => i.ProductId == second.Id);
 
-        var controller = WithUser(new CartController(db, service), userId);
+        var controller = WithUser(new CartController(db, service, new IdempotencyService(db)), userId);
         var response = await controller.Remove(toRemove.Id, CancellationToken.None);
         Assert.IsType<OkObjectResult>(response);
         db.ChangeTracker.Clear();
@@ -927,7 +927,24 @@ public class RegressionTests
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
         {
-            options.SwaggerDoc("v1", new OpenApiInfo { Title = "PadelClub API", Version = "v1" });
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "PadelClub API",
+                Version = "v1",
+                Description = """
+                    واحد پول همهٔ مبالغ: تومان (Toman). درگاه زرین‌پال مقدار را به ریال تبدیل می‌کند (×۱۰).
+
+                    مقادیر OrderStatus:
+                    Pending = 1, Paid = 2, Delivered = 3, Cancelled = 4,
+                    Refunded = 5, PartiallyPaid = 6, Expired = 7
+
+                    مقادیر PaymentTransactionStatus: Pending = 1, Verified = 2, Failed = 3
+                    مقادیر GroupPaymentStatus: Pending = 1, Completed = 2, Cancelled = 3, Expired = 4
+
+                    درخواست‌های مالی (checkout، order pay، group-share pay) هدر اختیاری Idempotency-Key می‌پذیرند:
+                    همان کاربر + همان کلید + همان بدنه، نتیجهٔ اصلی را برمی‌گرداند؛ همان کلید با بدنهٔ متفاوت 409.
+                    """
+            });
             options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
                 Name = "Authorization",

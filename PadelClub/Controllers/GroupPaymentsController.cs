@@ -13,7 +13,7 @@ namespace PadelClub.Controllers;
 [Route("api/orders/{orderId:int}/group-payment")]
 [Authorize]
 public class GroupPaymentsController(AppDbContext db, GroupPaymentService groups, PaymentGatewayFactory factory,
-    IOptions<PaymentOptions> options, IHostEnvironment env)
+    IOptions<PaymentOptions> options, IHostEnvironment env, IdempotencyService idempotency)
     : ApiControllerBase(db)
 {
     private bool IsProduction => !env.IsDevelopment();
@@ -39,7 +39,22 @@ public class GroupPaymentsController(AppDbContext db, GroupPaymentService groups
     // پرداخت سهم خودم
     [HttpPost("{groupPaymentId:int}/pay")]
     [EnableRateLimiting("auth")]
-    public async Task<ActionResult<OrderPayResultDto>> PayShare(int orderId, int groupPaymentId, OrderPayDto dto, CancellationToken ct)
+    public async Task<ActionResult<OrderPayResultDto>> PayShare(int orderId, int groupPaymentId, OrderPayDto dto, CancellationToken ct,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
+    {
+        var outcome = await idempotency.BeginAsync(CurrentUserId, $"group-share-pay:{orderId}:{groupPaymentId}", idempotencyKey,
+            IdempotencyService.HashPayload(dto), ct);
+        if (outcome.IsReplay) return IdempotencyService.ReplayResult(outcome.ReplayStatus!.Value, outcome.ReplayBody!);
+        if (outcome.TooLong) return Error(400, "IDEMPOTENCY_KEY_TOO_LONG", "کلید Idempotency بیش از حد طولانی است");
+        if (outcome.Conflict) return Error(409, "IDEMPOTENCY_KEY_CONFLICT", "این کلید Idempotency قبلاً با دادهٔ متفاوت استفاده شده است");
+
+        var result = await PayShareCoreAsync(orderId, groupPaymentId, dto, ct);
+        if (result.Value is { } okResult && outcome.Claim is not null)
+            await idempotency.CompleteAsync(outcome.Claim, 200, okResult, ct);
+        return result;
+    }
+
+    private async Task<ActionResult<OrderPayResultDto>> PayShareCoreAsync(int orderId, int groupPaymentId, OrderPayDto dto, CancellationToken ct)
     {
         var init = await groups.InitiateSharePaymentAsync(groupPaymentId, CurrentUserId, dto.Gateway, IsProduction, ct);
         if (!init.Ok) return Error(init.Status, init.Code!, init.Message!);
@@ -72,15 +87,10 @@ public class GroupPaymentsController(AppDbContext db, GroupPaymentService groups
 
     [HttpGet("by-token/{token}")]
     [AllowAnonymous]
-    public async Task<ActionResult<GroupPaymentDto>> GetByToken(int orderId, string token, CancellationToken ct)
+    public async Task<ActionResult<InviteeGroupPaymentDto>> GetByToken(int orderId, string token, CancellationToken ct)
     {
-        var result = await groups.GetByTokenAsync(token, ct);
-        if (!result.Ok) return Error(result.Status, result.Code!, result.Message!);
-        if (result.Value.OrderId != orderId) return NotFound();
-        // توکن فقط برای نمایش وضعیت است؛ پرداخت نیازمند ورود و عضویت است
-        var dto = result.Value;
-        dto.InvitationToken = null;
-        return Ok(dto);
+        var result = await groups.GetByTokenAsync(orderId, token, CurrentUserId, ct);
+        return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
     }
 
     [HttpPost("{groupPaymentId:int}/cancel")]

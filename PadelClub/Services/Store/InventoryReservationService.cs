@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PadelClub.Data;
 using PadelClub.Entities;
 using PadelClub.Enums;
@@ -10,18 +11,21 @@ public class InventoryReservationService
 {
     private readonly AppDbContext _db;
     private readonly ILogger<InventoryReservationService> _log;
+    private readonly PaymentOptions _options;
 
-    public InventoryReservationService(AppDbContext db, ILogger<InventoryReservationService> log)
+    public InventoryReservationService(AppDbContext db, ILogger<InventoryReservationService> log,
+        IOptions<PaymentOptions>? options = null)
     {
         _db = db;
         _log = log;
+        _options = options?.Value ?? new PaymentOptions();
     }
 
     // رزرو برای سفارش با مصالح موجود؛ اگر موجودی کمتر باشد 409 برمی‌گردد
     public async Task<ServiceResult<bool>> ReserveForOrderAsync(Order order, IReadOnlyCollection<OrderItem> items, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var expiresAt = now.AddMinutes(20); // هم‌تراز با سقف hold درگاهی BookingService
+        var expiresAt = now.AddMinutes(_options.InventoryReservationExpiryMinutes);
         foreach (var item in items)
         {
             _db.InventoryReservations.Add(new InventoryReservation

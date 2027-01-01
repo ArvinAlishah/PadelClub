@@ -18,11 +18,14 @@ public class OrdersController : ApiControllerBase
     private readonly OrderService _orders;
     private readonly PaymentGatewayFactory _factory;
     private readonly PaymentOptions _options;
+    private readonly IdempotencyService _idempotency;
 
     public OrdersController(AppDbContext db, WalletService wallets, PaymentService payments, OrderService orders,
-        PaymentGatewayFactory factory, Microsoft.Extensions.Options.IOptions<PaymentOptions> options) : base(db)
+        PaymentGatewayFactory factory, Microsoft.Extensions.Options.IOptions<PaymentOptions> options,
+        IdempotencyService idempotency) : base(db)
     {
         _wallets = wallets; _payments = payments; _orders = orders; _factory = factory; _options = options.Value;
+        _idempotency = idempotency;
     }
 
     [HttpPost]
@@ -80,7 +83,22 @@ public class OrdersController : ApiControllerBase
 
     // ---------- پرداخت ----------
     [HttpPost("{id:int}/pay")]
-    public async Task<ActionResult<OrderPayResultDto>> Pay(int id, OrderPayDto dto, CancellationToken ct)
+    public async Task<ActionResult<OrderPayResultDto>> Pay(int id, OrderPayDto dto, CancellationToken ct,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey)
+    {
+        var outcome = await _idempotency.BeginAsync(CurrentUserId, $"order-pay:{id}", idempotencyKey,
+            IdempotencyService.HashPayload(dto), ct);
+        if (outcome.IsReplay) return IdempotencyService.ReplayResult(outcome.ReplayStatus!.Value, outcome.ReplayBody!);
+        if (outcome.TooLong) return Error(400, "IDEMPOTENCY_KEY_TOO_LONG", "کلید Idempotency بیش از حد طولانی است");
+        if (outcome.Conflict) return Error(409, "IDEMPOTENCY_KEY_CONFLICT", "این کلید Idempotency قبلاً با دادهٔ متفاوت استفاده شده است");
+
+        var payResult = await PayCoreAsync(id, dto, ct);
+        if (payResult.Value is { } okResult && outcome.Claim is not null)
+            await _idempotency.CompleteAsync(outcome.Claim, 200, okResult, ct);
+        return payResult;
+    }
+
+    private async Task<ActionResult<OrderPayResultDto>> PayCoreAsync(int id, OrderPayDto dto, CancellationToken ct)
     {
         if (dto.Method == PaymentMethod.Mixed) return Error(400, "MIXED_NOT_SUPPORTED", "پرداخت ترکیبی برای سفارش پشتیبانی نمی‌شود");
 

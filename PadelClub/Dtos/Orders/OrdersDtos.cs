@@ -74,3 +74,38 @@ public sealed class SharePayInitiationDto
 }
 
 public record PaymentMethodDto(string Key, string DisplayName, bool Enabled);
+
+// پاسخ عمومی صفحهٔ دعوت‌نامه (بدون توکن): فقط اطلاعات لازم برای پرداخت سهم خودِ دعوت‌شونده؛
+// شامل شناسهٔ کاربران یا جزئیات پرداخت سایر شرکت‌کننده‌ها نیست
+public sealed class InviteeGroupPaymentDto
+{
+    public int OrderId { get; set; }
+    public string Status { get; set; } = null!;
+
+    // خلاصهٔ سفارش بدون دادهٔ شخصی (تعداد قلم، تعداد زمین و مبلغ کل)
+    public int ItemCount { get; set; }
+    public int CourtSlotCount { get; set; }
+    public decimal TotalAmount { get; set; }
+
+    public DateTime ExpiresAt { get; set; }
+
+    // فقط اگر درخواست‌دهنده با JWT وارد شده باشد پر می‌شود
+    public decimal? MyShareAmount { get; set; }
+    public string? MyShareStatus { get; set; }
+}
+
+// وضعیت یک تراکنش پرداخت؛ هیچ راز درگاهی یا محتوای خام callback در آن نیست
+public sealed class PaymentStatusDto
+{
+    public int PaymentId { get; set; }
+    public string EntityType { get; set; } = null!;
+    public int EntityId { get; set; }
+    public string GatewayKey { get; set; } = null!;
+    public string Status { get; set; } = null!;
+
+    // واحد پول: تومان
+    public decimal AmountToman { get; set; }
+    public DateTime? VerifiedAt { get; set; }
+    public bool CanRetry { get; set; }
+    public string? ReferenceCode { get; set; }
+}
