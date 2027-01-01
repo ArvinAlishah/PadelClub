@@ -60,6 +60,68 @@ public class CartService(AppDbContext db, SlotService slots, BookingService book
         return ServiceResult<CartRemoveResultDto>.Success(new CartRemoveResultDto(itemId, remaining));
     }
 
+    // تغییر تعداد آیتم محصول در سبد (فقط محصول؛ اسلات تعداد ندارد)
+    public async Task<ServiceResult<CartDto>> UpdateItemQuantityAsync(int profileId, int itemId, CartUpdateQuantityDto dto, CancellationToken ct)
+    {
+        var cart = await db.Carts.Include(c => c.Items)
+            .Where(c => c.PlayerProfileId == profileId && c.Status == CartStatus.Active)
+            .OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        if (cart is null) return ServiceResult<CartDto>.Fail(404, "CART_NOT_FOUND", "سبد خرید پیدا نشد");
+        var item = cart.Items.FirstOrDefault(i => i.Id == itemId);
+        if (item is null) return ServiceResult<CartDto>.Fail(404, "ITEM_NOT_FOUND", "آیتم در سبد خرید پیدا نشد");
+        if (item.CourtId is > 0)
+            return ServiceResult<CartDto>.Fail(400, "SLOT_QUANTITY_FIXED", "تعداد اسلات قابل تغییر نیست");
+        if (dto.Quantity < 1 || dto.Quantity > 20)
+            return ServiceResult<CartDto>.Fail(400, "INVALID_QUANTITY", "تعداد باید بین ۱ تا ۲۰ باشد");
+
+        var product = await db.Products.FirstOrDefaultAsync(p => p.Id == item.ProductId, ct);
+        if (product is null || !product.IsActive)
+            return ServiceResult<CartDto>.Fail(409, "PRODUCT_UNAVAILABLE", "این محصول دیگر در دسترس نیست");
+        if (product.StockQuantity < dto.Quantity)
+            return ServiceResult<CartDto>.Fail(409, "OUT_OF_STOCK", $"موجودی محصول {product.Name} فقط {product.StockQuantity} عدد است");
+
+        item.Quantity = dto.Quantity;
+        item.QuotedPrice = product.Price;
+        await db.SaveChangesAsync(ct);
+
+        var result = await BuildCartDtoAsync(cart, null, ct);
+        return ServiceResult<CartDto>.Success(result);
+    }
+
+    // خالی کردن سبد (آیتم‌های اسلات: holdهای مرتبط آزاد می‌شوند؛ اینجا فقط آیتم حذف می‌شود)
+    public async Task<ServiceResult<CartDto>> ClearAsync(int profileId, CancellationToken ct)
+    {
+        var cart = await db.Carts.Include(c => c.Items)
+            .Where(c => c.PlayerProfileId == profileId && c.Status == CartStatus.Active)
+            .OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        if (cart is null) return ServiceResult<CartDto>.Fail(404, "CART_NOT_FOUND", "سبد خرید پیدا نشد");
+
+        db.CartItems.RemoveRange(cart.Items);
+        cart.Items.Clear();
+        await db.SaveChangesAsync(ct);
+
+        return ServiceResult<CartDto>.Success(new CartDto(cart.Id, 0, new List<CartItemDto>(), new List<CartWarningDto>()));
+    }
+
+    // پیش‌نمایش/اعتبارسنجی سبد بدون ایجاد سفارش: قیمت و موجودی زنده + آماده‌بودن برای checkout
+    public async Task<ServiceResult<CartPreviewDto>> PreviewAsync(int profileId, CancellationToken ct)
+    {
+        var cart = await db.Carts.Include(c => c.Items)
+            .Where(c => c.PlayerProfileId == profileId && c.Status == CartStatus.Active)
+            .OrderByDescending(c => c.Id).FirstOrDefaultAsync(ct);
+        if (cart is null || cart.Items.Count == 0)
+            return ServiceResult<CartPreviewDto>.Fail(409, "CART_EMPTY", "سبد خرید خالی است");
+
+        var built = await BuildCartDtoAsync(cart, null, ct);
+        var blockingCodes = new[] { "OUT_OF_STOCK", "PRICE_CHANGED", "SLOT_UNAVAILABLE", "INVALID_QUANTITY" };
+        var hasBlocking = built.Warnings.Any(w => blockingCodes.Contains(w.Code));
+        var productLines = built.Items.Where(i => i.Kind == "Product")
+            .Select(i => new OrderItemDto(i.ProductId!.Value, i.ProductName!, i.Quantity, i.UnitPrice)).ToList();
+
+        return ServiceResult<CartPreviewDto>.Success(new CartPreviewDto(built.Subtotal, built.Warnings,
+            !hasBlocking && built.Subtotal > 0, productLines, null));
+    }
+
     // Checkout صفراعتماد: قیمت، موجودی، وضعیت و آزادبودن اسلات‌ها داخل تراکنش از دیتابیس بازبینی می‌شوند
     public async Task<ServiceResult<CheckoutResultDto>> CheckoutAsync(int userId, int profileId, CheckoutDto dto, CancellationToken ct)
     {

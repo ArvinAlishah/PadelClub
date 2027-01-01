@@ -33,6 +33,30 @@ public class CartController(AppDbContext db, CartService cart) : ApiControllerBa
         return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
     }
 
+    [HttpPut("items/{itemId:int}/quantity")]
+    public async Task<ActionResult<CartDto>> UpdateQuantity(int itemId, CartUpdateQuantityDto dto, CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var result = await cart.UpdateItemQuantityAsync(profileId, itemId, dto, ct);
+        return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
+    }
+
+    [HttpDelete("items")]
+    public async Task<IActionResult> Clear(CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var result = await cart.ClearAsync(profileId, ct);
+        return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
+    }
+
+    [HttpPost("preview")]
+    public async Task<ActionResult<CartPreviewDto>> Preview(CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var result = await cart.PreviewAsync(profileId, ct);
+        return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
+    }
+
     [HttpPost("checkout")]
     [EnableRateLimiting("auth")]
     public async Task<ActionResult<CheckoutResultDto>> Checkout(CheckoutDto dto, CancellationToken ct)

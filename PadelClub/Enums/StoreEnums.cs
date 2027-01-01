@@ -15,5 +15,14 @@ public enum OrderStatus
     Paid = 2,
     Delivered = 3,
     Cancelled = 4,
-    Refunded = 5
+    Refunded = 5,
+    PartiallyPaid = 6,
+    Expired = 7
+}
+
+public enum InventoryReservationStatus
+{
+    Active = 1,
+    Consumed = 2,
+    Released = 3
 }

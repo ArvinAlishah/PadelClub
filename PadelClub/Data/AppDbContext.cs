@@ -116,6 +116,12 @@ public class AppDbContext : DbContext
     public DbSet<TimeSlotGroup> TimeSlotGroups => Set<TimeSlotGroup>();
     public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
     public DbSet<OrderCourtSlot> OrderCourtSlots => Set<OrderCourtSlot>();
+    public DbSet<PaymentGateway> PaymentGateways => Set<PaymentGateway>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
+    public DbSet<GroupPayment> GroupPayments => Set<GroupPayment>();
+    public DbSet<GroupPaymentParticipant> GroupPaymentParticipants => Set<GroupPaymentParticipant>();
+    public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

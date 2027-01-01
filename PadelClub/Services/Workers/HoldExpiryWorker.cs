@@ -41,10 +41,12 @@ public class HoldExpiryWorker(IServiceScopeFactory scopes, ILogger<HoldExpiryWor
                     var matches = await sp.GetRequiredService<MatchLifecycleService>().AdvanceAsync(stoppingToken);
                     var completed = await sp.GetRequiredService<BookingService>().CompleteFinishedAsync(stoppingToken);
                     var tournaments = await sp.GetRequiredService<TournamentManagementService>().CloseDueRegistrationsAsync(stoppingToken);
+                    var reservations = await sp.GetRequiredService<InventoryReservationService>().ExpireDueAsync(stoppingToken);
+                    var groupsExpired = await sp.GetRequiredService<GroupPaymentService>().ExpireDueAsync(stoppingToken);
 
-                    if (expired + completed + matches + tournaments > 0)
-                        log.LogInformation("Holds expired: {Expired}, bookings completed: {Completed}, matches advanced: {Matches}, registrations closed: {Tournaments}",
-                            expired, completed, matches, tournaments);
+                    if (expired + completed + matches + tournaments + reservations + groupsExpired > 0)
+                        log.LogInformation("Holds expired: {Expired}, bookings completed: {Completed}, matches advanced: {Matches}, registrations closed: {Tournaments}, inventory reservations released: {Reservations}, group payments expired: {Groups}",
+                            expired, completed, matches, tournaments, reservations, groupsExpired);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

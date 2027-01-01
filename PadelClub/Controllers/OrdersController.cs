@@ -16,10 +16,13 @@ public class OrdersController : ApiControllerBase
     private readonly WalletService _wallets;
     private readonly PaymentService _payments;
     private readonly OrderService _orders;
+    private readonly PaymentGatewayFactory _factory;
+    private readonly PaymentOptions _options;
 
-    public OrdersController(AppDbContext db, WalletService wallets, PaymentService payments, OrderService orders) : base(db)
+    public OrdersController(AppDbContext db, WalletService wallets, PaymentService payments, OrderService orders,
+        PaymentGatewayFactory factory, Microsoft.Extensions.Options.IOptions<PaymentOptions> options) : base(db)
     {
-        _wallets = wallets; _payments = payments; _orders = orders;
+        _wallets = wallets; _payments = payments; _orders = orders; _factory = factory; _options = options.Value;
     }
 
     [HttpPost]
@@ -82,7 +85,6 @@ public class OrdersController : ApiControllerBase
         if (dto.Method == PaymentMethod.Mixed) return Error(400, "MIXED_NOT_SUPPORTED", "پرداخت ترکیبی برای سفارش پشتیبانی نمی‌شود");
 
         var uid = CurrentUserId;
-
         if (dto.Method == PaymentMethod.Wallet)
         {
             await using var tx = await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -127,7 +129,6 @@ public class OrdersController : ApiControllerBase
 
             amount = order.TotalAmount;
             await _orders.RefreshHoldsForGatewayAsync(order, ct);
-            order.Gateway = _payments.GatewayName;
             order.Authority = placeholder;
             try
             {
@@ -140,7 +141,43 @@ public class OrdersController : ApiControllerBase
             }
         }
 
-        var req = await _payments.RequestAsync(amount, $"سفارش #{id}", ct);
+        // انتخاب درگاه پس از رزرو؛ خطای درگاه نامعتبر، رزرو را آزاد می‌کند
+        IPaymentGateway gateway;
+        try
+        {
+            gateway = _factory.Resolve(dto.Gateway, isProduction: false);
+        }
+        catch (InvalidOperationException)
+        {
+            await ClearPendingAuthorityAsync(id, uid, placeholder, ct);
+            return Error(400, "INVALID_GATEWAY", "درگاه پرداخت انتخابی معتبر نیست");
+        }
+        await using (var claimTx = await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        {
+            var order = await Db.Orders.FirstOrDefaultAsync(o => o.Id == id && o.UserId == uid, ct);
+            if (order is null) return NotFound();
+            if (order.Status != OrderStatus.Pending) return Error(409, "INVALID_STATE", "این سفارش قابل پرداخت نیست");
+            if (HasActivePendingAuthority(order))
+                return Error(409, "PAYMENT_IN_PROGRESS", "پرداخت این سفارش قبلاً شروع شده است");
+            var validation = await _orders.ValidateForPaymentAsync(order, ct);
+            if (!validation.Ok) return Error(validation.Status, validation.Code!, validation.Message!);
+
+            amount = order.TotalAmount;
+            await _orders.RefreshHoldsForGatewayAsync(order, ct);
+            order.Gateway = gateway.Name;
+            order.Authority = placeholder;
+            try
+            {
+                await Db.SaveChangesAsync(ct);
+                await claimTx.CommitAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Error(409, "CONCURRENT_UPDATE", "سفارش هم‌زمان تغییر کرد؛ دوباره تلاش کنید");
+            }
+        }
+
+        var req = await gateway.RequestAsync(amount, $"سفارش #{id}", _options.CallbackUrl, ct);
         if (!req.Success)
         {
             await ClearPendingAuthorityAsync(id, uid, placeholder, ct);
@@ -156,7 +193,7 @@ public class OrdersController : ApiControllerBase
                 await saveTx.RollbackAsync(ct);
                 return Error(409, "CONCURRENT_UPDATE", "سفارش هم‌زمان تغییر کرد؛ برای پیگیری به پشتیبانی اطلاع دهید");
             }
-            order.Gateway = _payments.GatewayName;
+            order.Gateway = gateway.Name;
             order.Authority = req.Authority;
             try
             {
@@ -169,6 +206,24 @@ public class OrdersController : ApiControllerBase
             }
         }
         return new OrderPayResultDto("RedirectToGateway", req.PaymentUrl);
+    }
+
+    // روش‌های پرداخت فعال برای کاربر: کیف پول + درگاه‌های ثبت‌شده
+    [HttpGet("payment-methods")]
+    public async Task<ActionResult<List<PaymentMethodDto>>> PaymentMethods(CancellationToken ct)
+    {
+        var methods = new List<PaymentMethodDto>
+        {
+            new("Wallet", "کیف پول", true)
+        };
+        await Task.CompletedTask;
+        foreach (var key in _factory.AvailableKeys(isProduction: false))
+        {
+            var cfg = _options.Providers.TryGetValue(key, out var c) ? c : null;
+            methods.Add(new PaymentMethodDto(key, cfg?.DisplayName is { Length: > 0 } dn ? dn : key,
+                cfg is null || cfg.Enabled));
+        }
+        return Ok(methods);
     }
 
     private static bool HasActivePendingAuthority(Order order)

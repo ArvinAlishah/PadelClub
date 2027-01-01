@@ -87,6 +87,8 @@ namespace PadelClub
             builder.Services.AddSingleton<PasswordService>();
 
             builder.Services.AddHttpClient<ZarinpalGateway>();
+            builder.Services.AddHttpClient<SnappPayGateway>();
+            builder.Services.AddHttpClient<DigiPayGateway>();
 
             var isDevelopment = builder.Environment.IsDevelopment();
             builder.Services.AddScoped<IPaymentGateway>(sp =>
@@ -99,6 +101,17 @@ namespace PadelClub
                 throw new InvalidOperationException(
                     $"Payment gateway '{gatewayName}' is not allowed in environment '{builder.Environment.EnvironmentName}'.");
             });
+
+            // همه adapterها برای رجیستری چنددرگاهی
+            builder.Services.AddScoped<SandboxGateway>();
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<SandboxGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<ZarinpalGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<SnappPayGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<DigiPayGateway>());
+            builder.Services.AddScoped<PaymentGatewayFactory>();
+            builder.Services.AddScoped<PaymentOrchestrator>();
+            builder.Services.AddScoped<GroupPaymentService>();
+            builder.Services.AddScoped<InventoryReservationService>();
 
             builder.Services.AddScoped<PaymentService>();
             builder.Services.AddScoped<WalletService>();

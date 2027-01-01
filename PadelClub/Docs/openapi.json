@@ -200,7 +200,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -353,7 +353,7 @@
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
@@ -482,7 +482,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -524,7 +524,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -566,7 +566,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -608,7 +608,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -729,7 +729,7 @@
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
@@ -771,7 +771,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -813,7 +813,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -989,7 +989,7 @@
                 "$ref": "#/components/schemas/ResolveFeedbackDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ResolveFeedbackDto"
               }
@@ -1066,7 +1066,7 @@
                 "$ref": "#/components/schemas/FooterSettingsUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterSettingsUpsertDto"
               }
@@ -1150,7 +1150,7 @@
                 "$ref": "#/components/schemas/FooterPillarUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterPillarUpsertDto"
               }
@@ -1209,7 +1209,7 @@
                 "$ref": "#/components/schemas/FooterPillarUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterPillarUpsertDto"
               }
@@ -1314,7 +1314,7 @@
                 "$ref": "#/components/schemas/FooterColumnUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterColumnUpsertDto"
               }
@@ -1373,7 +1373,7 @@
                 "$ref": "#/components/schemas/FooterColumnUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterColumnUpsertDto"
               }
@@ -1453,7 +1453,7 @@
                 "$ref": "#/components/schemas/FooterLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterLinkUpsertDto"
               }
@@ -1512,7 +1512,7 @@
                 "$ref": "#/components/schemas/FooterLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterLinkUpsertDto"
               }
@@ -1617,7 +1617,7 @@
                 "$ref": "#/components/schemas/FooterSocialLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterSocialLinkUpsertDto"
               }
@@ -1676,7 +1676,7 @@
                 "$ref": "#/components/schemas/FooterSocialLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterSocialLinkUpsertDto"
               }
@@ -1781,7 +1781,7 @@
                 "$ref": "#/components/schemas/FooterSeoLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterSeoLinkUpsertDto"
               }
@@ -1840,7 +1840,7 @@
                 "$ref": "#/components/schemas/FooterSeoLinkUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FooterSeoLinkUpsertDto"
               }
@@ -1945,7 +1945,7 @@
                 "$ref": "#/components/schemas/HomeSlideUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/HomeSlideUpsertDto"
               }
@@ -2004,7 +2004,7 @@
                 "$ref": "#/components/schemas/HomeSlideUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/HomeSlideUpsertDto"
               }
@@ -2195,7 +2195,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -2237,7 +2237,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -2279,7 +2279,7 @@
                 "$ref": "#/components/schemas/VoidResultDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/VoidResultDto"
               }
@@ -2321,7 +2321,7 @@
                 "$ref": "#/components/schemas/ReasonDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ReasonDto"
               }
@@ -2725,7 +2725,7 @@
                 "$ref": "#/components/schemas/SportUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SportUpsertDto"
               }
@@ -2784,7 +2784,7 @@
                 "$ref": "#/components/schemas/SportUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SportUpsertDto"
               }
@@ -2872,7 +2872,7 @@
                 "$ref": "#/components/schemas/TimeSlotGroupUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TimeSlotGroupUpsertDto"
               }
@@ -2931,7 +2931,7 @@
                 "$ref": "#/components/schemas/TimeSlotGroupUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TimeSlotGroupUpsertDto"
               }
@@ -3011,7 +3011,7 @@
                 "$ref": "#/components/schemas/TimeSlotUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TimeSlotUpsertDto"
               }
@@ -3070,7 +3070,7 @@
                 "$ref": "#/components/schemas/TimeSlotUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TimeSlotUpsertDto"
               }
@@ -3150,7 +3150,7 @@
                 "$ref": "#/components/schemas/BulkGenerateSlotsDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/BulkGenerateSlotsDto"
               }
@@ -3265,7 +3265,7 @@
                 "$ref": "#/components/schemas/RoleAssignDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/RoleAssignDto"
               }
@@ -3361,7 +3361,7 @@
                 "$ref": "#/components/schemas/UserActionDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UserActionDto"
               }
@@ -3403,7 +3403,7 @@
                 "$ref": "#/components/schemas/UserActionDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UserActionDto"
               }
@@ -3534,7 +3534,7 @@
                 "$ref": "#/components/schemas/LoginDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/LoginDto"
               }
@@ -3582,7 +3582,7 @@
                 "$ref": "#/components/schemas/SelectRoleDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SelectRoleDto"
               }
@@ -3642,7 +3642,7 @@
                 "$ref": "#/components/schemas/SwitchRoleDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SwitchRoleDto"
               }
@@ -3702,7 +3702,7 @@
                 "$ref": "#/components/schemas/ChangePasswordDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ChangePasswordDto"
               }
@@ -3807,7 +3807,7 @@
                 "$ref": "#/components/schemas/BookingCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/BookingCreateDto"
               }
@@ -3944,7 +3944,7 @@
                 "$ref": "#/components/schemas/PayDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/PayDto"
               }
@@ -4162,7 +4162,7 @@
                 "$ref": "#/components/schemas/CartMergeDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CartMergeDto"
               }
@@ -4216,6 +4216,106 @@
         }
       }
     },
+    "/api/cart/items/{itemId}/quantity": {
+      "put": {
+        "tags": [
+          "Cart"
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartUpdateQuantityDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartUpdateQuantityDto"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/CartUpdateQuantityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cart/items": {
+      "delete": {
+        "tags": [
+          "Cart"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/cart/preview": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartPreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartPreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cart/checkout": {
       "post": {
         "tags": [
@@ -4233,7 +4333,7 @@
                 "$ref": "#/components/schemas/CheckoutDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CheckoutDto"
               }
@@ -4347,7 +4447,7 @@
                 "$ref": "#/components/schemas/ExtraUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ExtraUpsertDto"
               }
@@ -4415,7 +4515,7 @@
                 "$ref": "#/components/schemas/ExtraUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ExtraUpsertDto"
               }
@@ -4583,7 +4683,7 @@
                 "$ref": "#/components/schemas/ClubUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ClubUpsertDto"
               }
@@ -4680,7 +4780,7 @@
                 "$ref": "#/components/schemas/ClubUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ClubUpsertDto"
               }
@@ -4789,7 +4889,7 @@
                 "$ref": "#/components/schemas/ClubRejectDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ClubRejectDto"
               }
@@ -4831,7 +4931,7 @@
                 "$ref": "#/components/schemas/ClubRejectDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ClubRejectDto"
               }
@@ -5109,7 +5209,7 @@
                 "$ref": "#/components/schemas/CoachReviewCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CoachReviewCreateDto"
               }
@@ -5184,7 +5284,7 @@
                 "$ref": "#/components/schemas/CoachMeUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CoachMeUpsertDto"
               }
@@ -5230,7 +5330,7 @@
                 "$ref": "#/components/schemas/CoachMeUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CoachMeUpsertDto"
               }
@@ -5316,7 +5416,7 @@
                 "$ref": "#/components/schemas/CoachSlotUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CoachSlotUpsertDto"
               }
@@ -5588,7 +5688,7 @@
                 "$ref": "#/components/schemas/BatchAvailabilityRequestDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/BatchAvailabilityRequestDto"
               }
@@ -5769,7 +5869,7 @@
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
@@ -5884,7 +5984,7 @@
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CourtUpsertDto"
               }
@@ -5945,7 +6045,7 @@
                 "$ref": "#/components/schemas/CreateFeedbackDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CreateFeedbackDto"
               }
@@ -6117,7 +6217,7 @@
                 "$ref": "#/components/schemas/FriendRequestCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/FriendRequestCreateDto"
               }
@@ -6301,6 +6401,279 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/group-payment": {
+      "post": {
+        "tags": [
+          "GroupPayments"
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupPaymentDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupPaymentDto"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/group-payment/{groupPaymentId}": {
+      "get": {
+        "tags": [
+          "GroupPayments"
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "groupPaymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/group-payment/{groupPaymentId}/pay": {
+      "post": {
+        "tags": [
+          "GroupPayments"
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "groupPaymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderPayDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderPayDto"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderPayDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPayResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPayResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPayResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/group-payment/by-token/{token}": {
+      "get": {
+        "tags": [
+          "GroupPayments"
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/{orderId}/group-payment/{groupPaymentId}/cancel": {
+      "post": {
+        "tags": [
+          "GroupPayments"
+        ],
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "groupPaymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPaymentDto"
+                }
+              }
+            }
           }
         }
       }
@@ -6686,7 +7059,7 @@
                 "$ref": "#/components/schemas/ListingUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ListingUpsertDto"
               }
@@ -6821,7 +7194,7 @@
                 "$ref": "#/components/schemas/ListingUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ListingUpsertDto"
               }
@@ -6968,7 +7341,7 @@
                 "$ref": "#/components/schemas/ListingRejectDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ListingRejectDto"
               }
@@ -7033,7 +7406,7 @@
                 "$ref": "#/components/schemas/ListingRejectDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ListingRejectDto"
               }
@@ -7100,7 +7473,7 @@
                 "$ref": "#/components/schemas/ProvinceUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ProvinceUpsertDto"
               }
@@ -7233,7 +7606,7 @@
                 "$ref": "#/components/schemas/CityUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CityUpsertDto"
               }
@@ -7292,7 +7665,7 @@
                 "$ref": "#/components/schemas/ActiveStateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ActiveStateDto"
               }
@@ -7334,7 +7707,7 @@
                 "$ref": "#/components/schemas/ActiveStateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ActiveStateDto"
               }
@@ -7452,7 +7825,7 @@
                 "$ref": "#/components/schemas/ProvinceUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ProvinceUpsertDto"
               }
@@ -7515,7 +7888,7 @@
                 "$ref": "#/components/schemas/CityUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CityUpsertDto"
               }
@@ -7665,7 +8038,7 @@
                 "$ref": "#/components/schemas/MatchUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/MatchUpsertDto"
               }
@@ -7783,7 +8156,7 @@
                 "$ref": "#/components/schemas/MatchUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/MatchUpsertDto"
               }
@@ -7903,7 +8276,7 @@
                 "$ref": "#/components/schemas/ParticipantRespondDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ParticipantRespondDto"
               }
@@ -7945,7 +8318,7 @@
                 "$ref": "#/components/schemas/InviteCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/InviteCreateDto"
               }
@@ -8008,7 +8381,7 @@
                 "$ref": "#/components/schemas/InviteJoinDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/InviteJoinDto"
               }
@@ -8097,7 +8470,7 @@
                 "$ref": "#/components/schemas/SharesUpdateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SharesUpdateDto"
               }
@@ -8139,7 +8512,7 @@
                 "$ref": "#/components/schemas/PayDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/PayDto"
               }
@@ -8236,7 +8609,7 @@
                 "$ref": "#/components/schemas/SubmitRatingDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SubmitRatingDto"
               }
@@ -8299,7 +8672,7 @@
                 "$ref": "#/components/schemas/SaveResultDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SaveResultDto"
               }
@@ -8520,7 +8893,7 @@
                 "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
               }
@@ -8568,7 +8941,7 @@
                 "$ref": "#/components/schemas/OrderCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/OrderCreateDto"
               }
@@ -8705,7 +9078,7 @@
                 "$ref": "#/components/schemas/OrderPayDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/OrderPayDto"
               }
@@ -8729,6 +9102,44 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderPayResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/payment-methods": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentMethodDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentMethodDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentMethodDto"
+                  }
                 }
               }
             }
@@ -8957,7 +9368,7 @@
                 "$ref": "#/components/schemas/ProductUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ProductUpsertDto"
               }
@@ -9054,7 +9465,7 @@
                 "$ref": "#/components/schemas/ProductUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ProductUpsertDto"
               }
@@ -9133,7 +9544,7 @@
                 "$ref": "#/components/schemas/ProfileUpdateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ProfileUpdateDto"
               }
@@ -9281,7 +9692,7 @@
                 "$ref": "#/components/schemas/RentalOwnerApplyDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/RentalOwnerApplyDto"
               }
@@ -9356,7 +9767,7 @@
                 "$ref": "#/components/schemas/RentalOwnerUpdateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/RentalOwnerUpdateDto"
               }
@@ -9489,7 +9900,7 @@
                 "$ref": "#/components/schemas/CreateCourtBlockDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CreateCourtBlockDto"
               }
@@ -9543,7 +9954,7 @@
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
@@ -9664,7 +10075,7 @@
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
@@ -9779,7 +10190,7 @@
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SubmitReviewDto"
               }
@@ -10037,7 +10448,7 @@
                 "$ref": "#/components/schemas/UpdateUsernameDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateUsernameDto"
               }
@@ -10085,7 +10496,7 @@
                 "$ref": "#/components/schemas/UpdatePrivacyDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UpdatePrivacyDto"
               }
@@ -10556,7 +10967,7 @@
                 "$ref": "#/components/schemas/UpdatePostDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/UpdatePostDto"
               }
@@ -10780,7 +11191,7 @@
                 "$ref": "#/components/schemas/CreateCommentDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/CreateCommentDto"
               }
@@ -11041,7 +11452,7 @@
                 "$ref": "#/components/schemas/TournamentUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TournamentUpsertDto"
               }
@@ -11103,7 +11514,7 @@
                 "$ref": "#/components/schemas/TournamentUpsertDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TournamentUpsertDto"
               }
@@ -11191,7 +11602,7 @@
                 "$ref": "#/components/schemas/SeedsUpdateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/SeedsUpdateDto"
               }
@@ -11265,7 +11676,7 @@
                 "$ref": "#/components/schemas/ScheduleMatchDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/ScheduleMatchDto"
               }
@@ -11316,7 +11727,7 @@
                 "$ref": "#/components/schemas/MatchResultDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/MatchResultDto"
               }
@@ -11367,7 +11778,7 @@
                 "$ref": "#/components/schemas/WalkoverDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/WalkoverDto"
               }
@@ -11409,7 +11820,7 @@
                 "$ref": "#/components/schemas/TournamentCancelDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TournamentCancelDto"
               }
@@ -11606,7 +12017,7 @@
                 "$ref": "#/components/schemas/TeamRegisterDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TeamRegisterDto"
               }
@@ -11677,7 +12088,7 @@
                 "$ref": "#/components/schemas/TeamRespondDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TeamRespondDto"
               }
@@ -11892,7 +12303,7 @@
                 "$ref": "#/components/schemas/TopUpDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/TopUpDto"
               }
@@ -11940,7 +12351,7 @@
                 "$ref": "#/components/schemas/WithdrawalCreateDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/WithdrawalCreateDto"
               }
@@ -12096,7 +12507,7 @@
                 "$ref": "#/components/schemas/WithdrawalPaidDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/WithdrawalPaidDto"
               }
@@ -12138,7 +12549,7 @@
                 "$ref": "#/components/schemas/WithdrawalRejectDto"
               }
             },
-            "application/*+json": {
+            "application/*\u002Bjson": {
               "schema": {
                 "$ref": "#/components/schemas/WithdrawalRejectDto"
               }
@@ -13654,6 +14065,53 @@
         },
         "additionalProperties": false
       },
+      "CartPreviewDto": {
+        "type": "object",
+        "properties": {
+          "subtotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartWarningDto"
+            },
+            "nullable": true
+          },
+          "checkoutReady": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemDto"
+            },
+            "nullable": true
+          },
+          "holdsExpireAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "CartUpdateQuantityDto": {
+        "required": [
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CartWarningDto": {
         "type": "object",
         "properties": {
@@ -15022,6 +15480,39 @@
         },
         "additionalProperties": false
       },
+      "CreateGroupPaymentDto": {
+        "required": [
+          "orderId",
+          "splitType"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "splitType": {
+            "$ref": "#/components/schemas/GroupPaymentSplitType"
+          },
+          "participantUserIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true
+          },
+          "customShares": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "DayAvailabilityDto": {
         "type": "object",
         "properties": {
@@ -15750,6 +16241,83 @@
         ],
         "type": "integer",
         "format": "int32"
+      },
+      "GroupPaymentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "splitType": {
+            "type": "string",
+            "nullable": true
+          },
+          "totalAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "invitationToken": {
+            "type": "string",
+            "nullable": true
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupShareDto"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "GroupPaymentSplitType": {
+        "enum": [
+          1,
+          2
+        ],
+        "type": "integer",
+        "format": "int32"
+      },
+      "GroupShareDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shareAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "GuestCartItemDto": {
         "type": "object",
@@ -17122,6 +17690,10 @@
         "properties": {
           "method": {
             "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "gateway": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -17146,7 +17718,9 @@
           2,
           3,
           4,
-          5
+          5,
+          6,
+          7
         ],
         "type": "integer",
         "format": "int32"
@@ -17253,6 +17827,23 @@
         ],
         "type": "integer",
         "format": "int32"
+      },
+      "PaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "nullable": true
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "PlayerCardDto": {
         "type": "object",
@@ -19503,7 +20094,7 @@
   },
   "security": [
     {
-      "Bearer": [ ]
+      "Bearer": []
     }
   ],
   "tags": [
@@ -19587,6 +20178,9 @@
     },
     {
       "name": "Friends"
+    },
+    {
+      "name": "GroupPayments"
     },
     {
       "name": "Home"
