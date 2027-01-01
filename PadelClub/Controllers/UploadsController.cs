@@ -19,6 +19,7 @@ public class UploadsController : AppControllerBase
             ["listing"] = ("Listings", Array.Empty<string>()),
             ["product"] = ("Products", [AppRoles.ClubOwner, AppRoles.Admin, AppRoles.SuperAdmin]),
             ["slide"] = ("Slides", [AppRoles.Admin, AppRoles.SuperAdmin]),
+            ["tournament"] = ("TournamentBanners", [AppRoles.ClubOwner, AppRoles.Admin, AppRoles.SuperAdmin]),
         };
 
     private readonly IFileManager _files;
