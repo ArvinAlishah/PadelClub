@@ -160,10 +160,10 @@ public class ProfileController : ApiControllerBase
     }
 
     [HttpGet("stats")]
-    public async Task<IActionResult> Stats(CancellationToken ct)
+    public async Task<IActionResult> Stats([FromQuery] int? sportId, CancellationToken ct)
     {
         var profileId = await GetOrCreateMyProfileIdAsync(ct);
-        var stats = await MatchStats.BuildAsync(Db, profileId, ct);
+        var stats = await MatchStats.BuildAsync(Db, profileId, ct, sportId);
         return Ok(stats);
     }
 }

@@ -4164,6 +4164,41 @@ namespace PadelClub.Migrations
                     b.ToTable("PlayerProfiles");
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.PlayerSportPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AttributesJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PlayerProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SkillLevel")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SportId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SportId");
+
+                    b.HasIndex("PlayerProfileId", "SportId")
+                        .IsUnique();
+
+                    b.ToTable("PlayerSportPreferences");
+                });
+
             modelBuilder.Entity("PadelClub.Entities.Post", b =>
                 {
                     b.Property<int>("Id")
@@ -6933,6 +6968,25 @@ namespace PadelClub.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PlayerSportPreference", b =>
+                {
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "PlayerProfile")
+                        .WithMany()
+                        .HasForeignKey("PlayerProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PadelClub.Entities.Sport", "Sport")
+                        .WithMany()
+                        .HasForeignKey("SportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PlayerProfile");
+
+                    b.Navigation("Sport");
                 });
 
             modelBuilder.Entity("PadelClub.Entities.Post", b =>

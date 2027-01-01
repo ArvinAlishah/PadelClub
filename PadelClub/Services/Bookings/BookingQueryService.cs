@@ -25,11 +25,13 @@ public class BookingQueryService
 
     // رزروهای کاربر با صفحه‌بندی؛ page از ۱ و pageSize سقف ۵۰ (B8)
     public async Task<PagedResult<BookingDto>> MineAsync(int profileId, int page, int pageSize,
-        CourtBookingStatus? status, CancellationToken ct)
+        CourtBookingStatus? status, CancellationToken ct, int? sportId = null)
     {
         var (p, size) = Paging.Normalize(page, pageSize, maxSize: 50);
         var query = _db.CourtBookings.AsNoTracking().Where(b => b.BookerPlayerProfileId == profileId);
         if (status is { } s) query = query.Where(b => b.Status == s);
+        if (sportId.HasValue) query = query.Where(b => b.CourtTimeSlot.Court.SportId == sportId);
+
 
         var total = await query.CountAsync(ct);
         var items = await Project(query

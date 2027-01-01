@@ -57,10 +57,10 @@ public class BookingsController : ApiControllerBase
     [HttpGet("mine")]
     public async Task<ActionResult<PagedResult<BookingDto>>> Mine(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
-        [FromQuery] CourtBookingStatus? status = null, CancellationToken ct = default)
+        [FromQuery] CourtBookingStatus? status = null, [FromQuery] int? sportId = null, CancellationToken ct = default)
     {
         var me = await GetOrCreateMyProfileIdAsync(ct);
-        return Ok(await _queries.MineAsync(me, page, pageSize, status, ct));
+        return Ok(await _queries.MineAsync(me, page, pageSize, status, ct, sportId));
     }
 
     // ---------- پرداخت ----------

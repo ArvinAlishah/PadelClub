@@ -82,6 +82,7 @@ public class AppDbContext : DbContext
     public DbSet<PlayerFavorite> PlayerFavorites => Set<PlayerFavorite>();
     public DbSet<PlayerFriendship> PlayerFriendships => Set<PlayerFriendship>();
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
+    public DbSet<PlayerSportPreference> PlayerSportPreferences => Set<PlayerSportPreference>();
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<PostComment> PostComments => Set<PostComment>();
     public DbSet<PostLike> PostLikes => Set<PostLike>();

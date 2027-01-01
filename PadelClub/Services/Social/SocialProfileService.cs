@@ -37,7 +37,10 @@ public class SocialProfileService(AppDbContext db, TimeProvider clock)
         bool canSee = !target.IsPrivate || viewerProfileId == targetProfileId || isFollowing;
 
         if (!canSee)
-            return ServiceResult<PublicProfileDto>.Fail(403, "PRIVATE_PROFILE", "این پروفایل خصوصی است");
+            return ServiceResult<PublicProfileDto>.Success(new PublicProfileDto(
+                target.Id, target.Username, target.DisplayName, null,
+                AvatarUrls.Versioned(target.AvatarUrl, target.AvatarUpdatedAt), true,
+                isFollowing, isFollowedBy, null, null, null, null));
 
         int followers = await db.PlayerFollows.CountAsync(
             f => f.FollowingProfileId == targetProfileId && f.Status == FollowStatus.Accepted, ct);
@@ -80,7 +83,7 @@ public class SocialProfileService(AppDbContext db, TimeProvider clock)
     public async Task<ServiceResult<PublicProfileDto>> SetUsernameAsync(
         int profileId, string username, CancellationToken ct = default)
     {
-        username = username.Trim();
+        username = (username ?? "").Trim().ToLowerInvariant();
 
         if (!UsernameRegex.IsMatch(username))
             return ServiceResult<PublicProfileDto>.Fail(400, "INVALID_USERNAME", "نام کاربری باید ۳ تا ۳۰ کاراکتر و فقط شامل حرف، عدد یا _ باشد");

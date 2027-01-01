@@ -19,15 +19,15 @@ public sealed record PublicProfileDto(
     int ProfileId,
     string? Username,
     string DisplayName,
-    string? Bio,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Bio,
     string? AvatarUrl,
     bool IsPrivate,
     bool IsFollowing,
     bool IsFollowedBy,
-    DateTime? JoinedAt,
-    int FollowersCount,
-    int FollowingCount,
-    int PostsCount);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTime? JoinedAt,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? FollowersCount,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? FollowingCount,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PostsCount);
 
 // ---------- Paging ----------
 public sealed record Paged<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
