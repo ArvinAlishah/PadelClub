@@ -18,6 +18,14 @@ public class ProfileHubController(AppDbContext db, ProfileHubService hub, SportP
         return dto is null ? Error(404, "PROFILE_NOT_FOUND", "پروفایل یافت نشد") : dto;
     }
 
+    [HttpGet("summary")]
+    public async Task<ActionResult<ProfileHeaderSummaryDto>> Summary(CancellationToken ct)
+    {
+        var id = await GetOrCreateMyProfileIdAsync(ct);
+        var dto = await hub.HeaderSummaryAsync(CurrentUserId, id, ct);
+        return dto is null ? Error(404, "PROFILE_NOT_FOUND", "پروفایل یافت نشد") : dto;
+    }
+
     [HttpGet("sports")]
     public async Task<ActionResult<List<SportPreferenceDto>>> Sports(CancellationToken ct)
         => await sports.GetAsync(await GetOrCreateMyProfileIdAsync(ct), ct);

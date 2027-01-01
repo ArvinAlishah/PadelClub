@@ -49,6 +49,32 @@ public class NotificationsController : ApiControllerBase
         return new PagedResult<NotificationDto>(items, total, p, size);
     }
 
+    [HttpGet("preview")]
+    public async Task<ActionResult<NotificationPreviewDto>> Preview(
+        [FromQuery] int limit = 5,
+        CancellationToken ct = default)
+    {
+        var uid = CurrentUserId;
+        limit = Math.Clamp(limit, 1, 5);
+
+        var query = Db.Notifications.AsNoTracking().Where(n => n.UserId == uid && n.IsActive);
+        var unreadCount = await query.CountAsync(n => !n.IsRead, ct);
+        var rows = await query
+            .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
+            .Take(limit)
+            .Select(n => new { n.Id, n.Type, n.Title, n.Body, n.DataJson, n.IsRead, n.CreatedAt })
+            .ToListAsync(ct);
+
+        var items = rows
+            .Select(n => new NotificationPreviewItemDto(
+                n.Id, (int)n.Type, NotificationLabels.TypeName(n.Type), n.Title,
+                NotificationLabels.ShortMessage(n.Body), NotificationLabels.IconKey(n.Type),
+                n.IsRead, NotificationLabels.TargetUrl(n.DataJson), n.CreatedAt))
+            .ToList();
+
+        return new NotificationPreviewDto(unreadCount, items);
+    }
+
     [HttpGet("unread-count")]
     public async Task<ActionResult<UnreadCountDto>> UnreadCount(CancellationToken ct)
     {
@@ -76,6 +102,7 @@ public class NotificationsController : ApiControllerBase
     }
 
     [HttpPost("read-all")]
+    [HttpPost("mark-all-read")]
     public async Task<IActionResult> MarkAllRead(CancellationToken ct)
     {
         var uid = CurrentUserId;

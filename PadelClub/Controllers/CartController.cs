@@ -49,6 +49,10 @@ public class CartController(AppDbContext db, CartService cart, IdempotencyServic
         return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
     }
 
+    [HttpGet("preview")]
+    public async Task<ActionResult<CartHeaderPreviewDto>> HeaderPreview(CancellationToken ct)
+        => Ok(await cart.HeaderPreviewAsync(await GetOrCreateMyProfileIdAsync(ct), ct));
+
     [HttpPost("preview")]
     public async Task<ActionResult<CartPreviewDto>> Preview(CancellationToken ct)
     {

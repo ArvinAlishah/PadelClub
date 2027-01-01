@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PadelClub.Data;
+using PadelClub.Enums;
 
 namespace PadelClub.Services;
 
@@ -43,5 +44,19 @@ public class ProfileHubService(AppDbContext db, SportPreferenceService sports, I
         return new(userId, profileId, row.Name, row.Username, AvatarUrls.Versioned(row.AvatarUrl, row.AvatarUpdatedAt),
             row.Description, isCoach, row.City, row.Province, row.CreatedAt ?? DateTime.UnixEpoch,
             followers, following, stats.Played, stats.Wins, stats.WinRate, preferences, balance, notifications, missing);
+    }
+
+    public async Task<ProfileHeaderSummaryDto?> HeaderSummaryAsync(int userId, int profileId, CancellationToken ct)
+    {
+        var row = await db.PlayerProfiles.AsNoTracking().Where(p => p.Id == profileId && p.UserId == userId)
+            .Select(p => new { p.Username, p.IsPrivate, p.AvatarUrl, p.AvatarUpdatedAt,
+                Name = p.User.Name + " " + p.User.LastName, City = p.User.City.Name }).FirstOrDefaultAsync(ct);
+        if (row is null) return null;
+        var bookings = await db.CourtBookings.CountAsync(b => b.BookerPlayerProfileId == profileId, ct);
+        var activities = await db.TournamentTeams.CountAsync(t => t.Player1ProfileId == profileId || t.Player2ProfileId == profileId, ct);
+        var friends = await db.PlayerFriendships.CountAsync(f => f.Status == FriendshipStatus.Accepted &&
+            (f.Player1ProfileId == profileId || f.Player2ProfileId == profileId), ct);
+        return new(profileId, userId, row.Name, row.Username, row.City,
+            AvatarUrls.Versioned(row.AvatarUrl, row.AvatarUpdatedAt), row.IsPrivate, bookings, activities, friends);
     }
 }

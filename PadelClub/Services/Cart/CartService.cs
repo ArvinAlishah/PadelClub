@@ -45,6 +45,49 @@ public class CartService(AppDbContext db, SlotService slots, BookingService book
         return await BuildCartDtoAsync(cart, null, ct);
     }
 
+    // پیش‌نمایش سبک هدر: بدون بررسی زندهٔ اسلات‌ها؛ قیمت‌ها از قیمت ثبت‌شدهٔ آیتم سبد
+    public async Task<CartHeaderPreviewDto> HeaderPreviewAsync(int profileId, CancellationToken ct)
+    {
+        var cart = await db.Carts.AsNoTracking()
+            .Where(c => c.PlayerProfileId == profileId && c.Status == CartStatus.Active)
+            .OrderByDescending(c => c.Id)
+            .Select(c => new
+            {
+                Items = c.Items.Select(i => new
+                {
+                    i.Id,
+                    i.CourtId,
+                    CourtName = i.Court != null ? i.Court.Name : null,
+                    ClubName = i.Court != null ? i.Court.Club.Name : null,
+                    i.ProductId,
+                    ProductName = i.Product != null ? i.Product.Name : null,
+                    ProductImageUrl = i.Product != null ? i.Product.ImageUrl : null,
+                    i.StartTime,
+                    i.EndTime,
+                    i.Quantity,
+                    i.QuotedPrice
+                }).ToList()
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (cart is null || cart.Items.Count == 0)
+            return new CartHeaderPreviewDto(0, 0m, new List<CartHeaderItemDto>());
+
+        var itemCount = cart.Items.Sum(i => i.Quantity);
+        var subtotal = cart.Items.Sum(i => i.QuotedPrice * i.Quantity);
+        var items = cart.Items
+            .OrderByDescending(i => i.Id)
+            .Take(4)
+            .Select(i => i.CourtId is not null
+                ? new CartHeaderItemDto(i.Id, "Slot", i.CourtName ?? "", null, i.ClubName,
+                    i.StartTime, i.EndTime, 1, i.QuotedPrice, i.QuotedPrice)
+                : new CartHeaderItemDto(i.Id, "Product", i.ProductName ?? "", i.ProductImageUrl, i.ClubName,
+                    null, null, i.Quantity, i.QuotedPrice, i.QuotedPrice * i.Quantity))
+            .ToList();
+
+        return new CartHeaderPreviewDto(itemCount, subtotal, items);
+    }
+
     public async Task<ServiceResult<CartRemoveResultDto>> RemoveItemAsync(int profileId, int itemId, CancellationToken ct)
     {
         var cart = await db.Carts.Include(c => c.Items)

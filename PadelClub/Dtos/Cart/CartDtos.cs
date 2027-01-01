@@ -2,6 +2,11 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PadelClub.Dtos;
 
+public record CartHeaderItemDto(int Id, string Kind, string Title, string? ThumbnailUrl, string? ClubName,
+    DateTime? StartTime, DateTime? EndTime, int Quantity, decimal UnitPrice, decimal TotalPrice);
+
+public record CartHeaderPreviewDto(int ItemCount, decimal SubtotalAmount, List<CartHeaderItemDto> Items);
+
 public sealed class GuestCartItemDto
 {
     public int? CourtId { get; set; }

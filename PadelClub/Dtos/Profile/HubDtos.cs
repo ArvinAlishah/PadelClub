@@ -15,3 +15,5 @@ public record HubOverviewDto(int UserId, int ProfileId, string DisplayName, stri
 public record HubMatchDto(int Id, string Title, MatchStatus Status, DateTime? StartAt, int? SportId);
 public record HubActivityDto(int Id, int TournamentId, string TournamentName, string? TeamName,
     TournamentTeamStatus Status, DateTime CreatedAt);
+public record ProfileHeaderSummaryDto(int ProfileId, int UserId, string DisplayName, string? Username,
+    string? City, string? AvatarUrl, bool IsPrivate, int BookingsCount, int ActivitiesCount, int FriendsCount);
