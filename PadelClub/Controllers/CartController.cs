@@ -1,0 +1,45 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using PadelClub.Data;
+using PadelClub.Dtos;
+using PadelClub.Services;
+
+namespace PadelClub.Controllers;
+
+[Route("api/cart")]
+[Authorize]
+public class CartController(AppDbContext db, CartService cart) : ApiControllerBase(db)
+{
+    [HttpGet]
+    public async Task<ActionResult<CartDto>> Get(CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        return Ok(await cart.GetAsync(profileId, ct));
+    }
+
+    [HttpPost("merge")]
+    public async Task<ActionResult<CartDto>> Merge(CartMergeDto dto, CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        return Ok(await cart.MergeGuestCartAsync(profileId, dto, ct));
+    }
+
+    [HttpDelete("items/{itemId:int}")]
+    public async Task<IActionResult> Remove(int itemId, CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var result = await cart.RemoveItemAsync(profileId, itemId, ct);
+        return result.Ok ? Ok(result.Value) : Error(result.Status, result.Code!, result.Message!);
+    }
+
+    [HttpPost("checkout")]
+    [EnableRateLimiting("auth")]
+    public async Task<ActionResult<CheckoutResultDto>> Checkout(CheckoutDto dto, CancellationToken ct)
+    {
+        var profileId = await GetOrCreateMyProfileIdAsync(ct);
+        var result = await cart.CheckoutAsync(CurrentUserId, profileId, dto, ct);
+        if (!result.Ok) return Error(result.Status, result.Code!, result.Message!);
+        return StatusCode(StatusCodes.Status201Created, result.Value);
+    }
+}

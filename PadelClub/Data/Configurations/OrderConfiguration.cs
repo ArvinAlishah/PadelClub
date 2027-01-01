@@ -1,0 +1,23 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PadelClub.Entities;
+using PadelClub.Enums;
+
+namespace PadelClub.Data.Configurations;
+
+public class OrderConfiguration : IEntityTypeConfiguration<Order>
+{
+    public void Configure(EntityTypeBuilder<Order> builder)
+    {
+        builder.ToTable("Orders");
+
+        builder.Property(x => x.DeliveryAddress).HasMaxLength(500);
+        builder.Property(x => x.Gateway).HasMaxLength(50);
+        builder.Property(x => x.Authority).HasMaxLength(100);
+        builder.Property(x => x.TrackingCode).HasMaxLength(100);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Club>().WithMany().HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

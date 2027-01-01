@@ -1,0 +1,27 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PadelClub.Entities;
+using PadelClub.Enums;
+
+namespace PadelClub.Data.Configurations;
+
+public class ClubReviewConfiguration : IEntityTypeConfiguration<ClubReview>
+{
+    public void Configure(EntityTypeBuilder<ClubReview> builder)
+    {
+        builder.ToTable("ClubReviews");
+
+        builder.Property(x => x.Comment).HasMaxLength(2000);
+        builder.Property(x => x.AuthorName).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.RequesterHash).HasMaxLength(64);
+        builder.Property(x => x.Status).HasConversion<int>();
+        builder.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+        builder.HasOne(x => x.Club).WithMany(p => p.Reviews).HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.PlayerProfile).WithMany().HasForeignKey(x => x.PlayerProfileId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => new { x.ClubId, x.Status, x.CreatedAt });
+        builder.HasIndex(x => new { x.RequesterHash, x.ClubId });
+        builder.ToTable(t => t.HasCheckConstraint("CK_ClubReviews_Rating", "[Rating] BETWEEN 1 AND 5"));
+    }
+}
