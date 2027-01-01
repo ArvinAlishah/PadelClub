@@ -42,6 +42,19 @@ public class WalletController : ApiControllerBase
         return new PagedResult<LedgerItemDto>(items, total, p, size);
     }
 
+    // جزئیات کامل یک ردیف دفتر؛ ردیف ناموجود یا متعلق به کیف پول دیگری = 404
+    [HttpGet("transactions/{ledgerItemId:int}")]
+    public async Task<ActionResult<LedgerEntryDetailDto>> LedgerDetail(int ledgerItemId, CancellationToken ct)
+    {
+        var wallet = await _wallets.GetOrCreateAsync(CurrentUserId, ct);
+        var entry = await Db.LedgerEntries.AsNoTracking()
+            .FirstOrDefaultAsync(l => l.Id == ledgerItemId && l.WalletId == wallet.Id, ct);
+        if (entry is null) return Error(404, "LEDGER_NOT_FOUND", "تراکنش یافت نشد");
+
+        return Ok(new LedgerEntryDetailDto(entry.Id, entry.Type, entry.Direction, entry.Amount, entry.BalanceAfter,
+            entry.ReferenceType, entry.ReferenceId, entry.IdempotencyKey, entry.Description, entry.CreatedAt));
+    }
+
     // ---------- شارژ از درگاه ----------
     [HttpPost("topup")]
     public async Task<ActionResult<TopUpResultDto>> TopUp(TopUpDto dto, CancellationToken ct)

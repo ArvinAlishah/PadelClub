@@ -23,9 +23,21 @@ public class BookingQueryService
     public Task<bool> IsBookerAsync(int bookingId, int profileId, CancellationToken ct)
         => _db.CourtBookings.AnyAsync(b => b.Id == bookingId && b.BookerPlayerProfileId == profileId, ct);
 
-    public Task<List<BookingDto>> MineAsync(int profileId, CancellationToken ct)
-        => Project(_db.CourtBookings.AsNoTracking().Where(b => b.BookerPlayerProfileId == profileId)
-            .OrderByDescending(b => b.CourtTimeSlot.StartTime).Take(100)).ToListAsync(ct);
+    // رزروهای کاربر با صفحه‌بندی؛ page از ۱ و pageSize سقف ۵۰ (B8)
+    public async Task<PagedResult<BookingDto>> MineAsync(int profileId, int page, int pageSize,
+        CourtBookingStatus? status, CancellationToken ct)
+    {
+        var (p, size) = Paging.Normalize(page, pageSize, maxSize: 50);
+        var query = _db.CourtBookings.AsNoTracking().Where(b => b.BookerPlayerProfileId == profileId);
+        if (status is { } s) query = query.Where(b => b.Status == s);
+
+        var total = await query.CountAsync(ct);
+        var items = await Project(query
+                .OrderByDescending(b => b.CourtTimeSlot.StartTime)
+                .Skip((p - 1) * size).Take(size))
+            .ToListAsync(ct);
+        return new PagedResult<BookingDto>(items, total, p, size);
+    }
 
     public async Task<List<BookingDto>> ClubBookingsAsync(int clubId, DateTime? from, DateTime? to,
         CourtBookingStatus? status, CancellationToken ct)

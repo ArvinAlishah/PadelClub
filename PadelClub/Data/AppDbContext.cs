@@ -79,6 +79,7 @@ public class AppDbContext : DbContext
     public DbSet<Penalty> Penalties => Set<Penalty>();
     public DbSet<PlayerBlock> PlayerBlocks => Set<PlayerBlock>();
     public DbSet<PlayerFollow> PlayerFollows => Set<PlayerFollow>();
+    public DbSet<PlayerFavorite> PlayerFavorites => Set<PlayerFavorite>();
     public DbSet<PlayerFriendship> PlayerFriendships => Set<PlayerFriendship>();
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
     public DbSet<Post> Posts => Set<Post>();

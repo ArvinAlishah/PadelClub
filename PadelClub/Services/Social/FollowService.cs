@@ -50,6 +50,7 @@ public class FollowService(AppDbContext db, TimeProvider clock)
             existing.Status = status;
             existing.CreatedAt = clock.GetUtcNow().UtcDateTime;
             existing.RespondedAt = status == FollowStatus.Accepted ? existing.CreatedAt : null;
+            await AddFollowNotificationAsync(followerProfileId, targetProfileId, status, ct);
             await db.SaveChangesAsync(ct);
             return ServiceResult<bool>.Success(true);
         }
@@ -63,9 +64,33 @@ public class FollowService(AppDbContext db, TimeProvider clock)
             RespondedAt = status == FollowStatus.Accepted ? clock.GetUtcNow().UtcDateTime : null
         };
         db.PlayerFollows.Add(follow);
+        await AddFollowNotificationAsync(followerProfileId, targetProfileId, status, ct);
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<bool>.Success(true);
+    }
+
+    // اعلان درون‌برنامه برای دنبال‌کننده/هدف؛ خودداری از خوداعلان (self-follow از قبل بلاک است)
+    private async Task AddFollowNotificationAsync(
+        int followerProfileId, int targetProfileId, FollowStatus status, CancellationToken ct)
+    {
+        var users = await db.PlayerProfiles
+            .AsNoTracking()
+            .Where(p => p.Id == followerProfileId || p.Id == targetProfileId)
+            .Select(p => new { p.Id, p.UserId, p.User.Name })
+            .ToListAsync(ct);
+        var follower = users.FirstOrDefault(u => u.Id == followerProfileId);
+        var target = users.FirstOrDefault(u => u.Id == targetProfileId);
+        if (follower is null || target is null)
+            return;
+
+        var followerName = follower.Name;
+        if (status == FollowStatus.Pending)
+            Notifier.Add(db, target.UserId, NotificationType.FollowRequest,
+                "درخواست دنبال کردن", $"{followerName} می‌خواهد شما را دنبال کند");
+        else
+            Notifier.Add(db, target.UserId, NotificationType.Follow,
+                "دنبال‌کننده جدید", $"{followerName} شما را دنبال کرد");
     }
 
     public async Task<ServiceResult<bool>> UnfollowAsync(
@@ -109,6 +134,15 @@ public class FollowService(AppDbContext db, TimeProvider clock)
         {
             request.Status = FollowStatus.Accepted;
             request.RespondedAt = clock.GetUtcNow().UtcDateTime;
+
+            var followerUserId = await db.PlayerProfiles
+                .AsNoTracking()
+                .Where(p => p.Id == followerProfileId)
+                .Select(p => p.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (followerUserId > 0)
+                Notifier.Add(db, followerUserId, NotificationType.FollowAccepted,
+                    "درخواست شما تأیید شد", "درخواست دنبال کردن شما تأیید شد");
         }
         else
         {

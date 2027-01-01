@@ -152,6 +152,7 @@ namespace PadelClub
             builder.Services.AddScoped<PostService>();
             builder.Services.AddScoped<LikeService>();
             builder.Services.AddScoped<CommentService>();
+            builder.Services.AddScoped<FavoriteService>();
 
             builder.Services.AddHostedService<HoldExpiryWorker>();
             builder.Services.AddScoped<PaymentReconciliationService>();

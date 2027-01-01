@@ -3981,6 +3981,48 @@ namespace PadelClub.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PadelClub.Entities.PlayerFavorite", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ClubId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CourtId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PlayerProfileId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClubId");
+
+                    b.HasIndex("CourtId");
+
+                    b.HasIndex("PlayerProfileId");
+
+                    b.HasIndex("PlayerProfileId", "ClubId")
+                        .IsUnique()
+                        .HasFilter("[ClubId] IS NOT NULL");
+
+                    b.HasIndex("PlayerProfileId", "CourtId")
+                        .IsUnique()
+                        .HasFilter("[CourtId] IS NOT NULL");
+
+                    b.ToTable("PlayerFavorites", (string)null);
+                });
+
             modelBuilder.Entity("PadelClub.Entities.PlayerFollow", b =>
                 {
                     b.Property<int>("Id")
@@ -6811,6 +6853,31 @@ namespace PadelClub.Migrations
                     b.Navigation("Blocked");
 
                     b.Navigation("Blocker");
+                });
+
+            modelBuilder.Entity("PadelClub.Entities.PlayerFavorite", b =>
+                {
+                    b.HasOne("PadelClub.Entities.Club", "Club")
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PadelClub.Entities.Court", "Court")
+                        .WithMany()
+                        .HasForeignKey("CourtId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PadelClub.Entities.PlayerProfile", "PlayerProfile")
+                        .WithMany()
+                        .HasForeignKey("PlayerProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Club");
+
+                    b.Navigation("Court");
+
+                    b.Navigation("PlayerProfile");
                 });
 
             modelBuilder.Entity("PadelClub.Entities.PlayerFollow", b =>

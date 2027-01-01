@@ -18,7 +18,7 @@ public class CommentService(AppDbContext db, TimeProvider clock)
         var post = await db.Posts
             .AsNoTracking()
             .Where(p => p.Id == postId && p.IsActive)
-            .Select(p => new { p.AuthorProfileId, AuthorIsPrivate = p.Author.IsPrivate })
+            .Select(p => new { p.AuthorProfileId, AuthorIsPrivate = p.Author.IsPrivate, AuthorUserId = p.Author.UserId })
             .FirstOrDefaultAsync(ct);
         if (post is null)
             return ServiceResult<CommentDto>.Fail(404, "POST_NOT_FOUND", "پست یافت نشد");
@@ -44,6 +44,19 @@ public class CommentService(AppDbContext db, TimeProvider clock)
             UpdatedAt = now
         };
         db.PostComments.Add(comment);
+
+        // اعلان دیدگاه به نویسنده پست؛ بدون خوداعلان
+        if (post.AuthorProfileId != authorProfileId)
+        {
+            var commenterName = await db.PlayerProfiles
+                .AsNoTracking()
+                .Where(p => p.Id == authorProfileId)
+                .Select(p => p.User.Name)
+                .FirstOrDefaultAsync(ct);
+            Notifier.Add(db, post.AuthorUserId, NotificationType.PostComment,
+                "دیدگاه جدید", $"{commenterName} روی پست شما دیدگاه گذاشت");
+        }
+
         await db.SaveChangesAsync(ct);
 
         var dto = await ProjectCommentAsync(comment.Id, ct);

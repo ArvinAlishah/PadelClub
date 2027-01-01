@@ -21,7 +21,12 @@ public enum NotificationType
     Order = 10,
     Tournament = 11,
     Rating = 12,
-    Feedback = 13
+    Feedback = 13,
+    Follow = 14,
+    FollowRequest = 15,
+    FollowAccepted = 16,
+    PostLike = 17,
+    PostComment = 18
 }
 
 [Flags]

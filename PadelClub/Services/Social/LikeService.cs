@@ -14,7 +14,7 @@ public class LikeService(AppDbContext db, TimeProvider clock)
         var post = await db.Posts
             .AsNoTracking()
             .Where(p => p.Id == postId && p.IsActive)
-            .Select(p => new { p.AuthorProfileId, AuthorIsPrivate = p.Author.IsPrivate })
+            .Select(p => new { p.AuthorProfileId, AuthorIsPrivate = p.Author.IsPrivate, AuthorUserId = p.Author.UserId })
             .FirstOrDefaultAsync(ct);
         if (post is null)
             return ServiceResult<bool>.Fail(404, "POST_NOT_FOUND", "پست یافت نشد");
@@ -42,6 +42,18 @@ public class LikeService(AppDbContext db, TimeProvider clock)
             AuthorProfileId = profileId,
             CreatedAt = clock.GetUtcNow().UtcDateTime
         });
+
+        // اعلان لایک به نویسنده پست؛ بدون خوداعلان
+        if (post.AuthorProfileId != profileId)
+        {
+            var likerName = await db.PlayerProfiles
+                .AsNoTracking()
+                .Where(p => p.Id == profileId)
+                .Select(p => p.User.Name)
+                .FirstOrDefaultAsync(ct);
+            Notifier.Add(db, post.AuthorUserId, NotificationType.PostLike,
+                "لایک جدید", $"{likerName} پست شما را لایک کرد");
+        }
 
         try
         {

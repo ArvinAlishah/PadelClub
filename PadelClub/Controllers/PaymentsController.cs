@@ -57,6 +57,33 @@ public class PaymentsController : ApiControllerBase
             _ => Task.FromResult(false)
         };
 
+    // رسید پرداخت برای نمایش/چاپ؛ فقط برای صاحب پرداخت، بدون هیچ راز درگاهی یا محتوای خام callback
+    [HttpGet("{id:int}/receipt")]
+    public async Task<ActionResult<PaymentReceiptDto>> Receipt(int id, CancellationToken ct)
+    {
+        var tx = await Db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tx is null) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var isOwner = await IsTransactionOwnerAsync(tx, ct);
+        if (!isOwner && !IsAdmin) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var kindLabel = tx.Kind switch
+        {
+            PaymentTransactionKind.Order => "سفارش",
+            PaymentTransactionKind.GroupPaymentShare => "سهم پرداخت گروهی",
+            _ => "پرداخت"
+        };
+        var summary = tx.Status switch
+        {
+            PaymentTransactionStatus.Success => $"پرداخت {kindLabel} با کد پیگیری {tx.TrackingCode ?? "-"} تأیید شد",
+            PaymentTransactionStatus.Failed or PaymentTransactionStatus.TimedOut => $"پرداخت {kindLabel} ناموفق بود",
+            _ => $"پرداخت {kindLabel} در انتظار تأیید است"
+        };
+
+        return Ok(new PaymentReceiptDto(tx.Id, tx.TrackingCode, tx.Gateway, tx.Amount, tx.Status.ToString(),
+            tx.Kind.ToString(), tx.ReferenceId, tx.VerifiedAt, summary));
+    }
+
     [HttpGet("callback"), AllowAnonymous]
     public async Task<IActionResult> Callback([FromQuery] string? authority, [FromQuery] string? status, CancellationToken ct)
     {
