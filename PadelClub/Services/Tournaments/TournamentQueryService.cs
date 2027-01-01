@@ -30,6 +30,21 @@ public class TournamentQueryService(AppDbContext db, ClubAccessService access, P
         return await query.OrderBy(t => t.StartDate).Take(take).Select(ToCard).ToListAsync(ct);
     }
 
+    // غرفه باشگاه: تورنمنت‌های در حال برگزاری، پیش‌رو و پایان‌یافته در ۳۰ روز اخیر
+    public async Task<List<TournamentCardDto>> ClubCardsAsync(int take, int clubId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var cutoff = now.AddDays(-30);
+        return await db.Tournaments.AsNoTracking()
+            .Where(t => t.IsActive && t.ClubId == clubId && (
+                t.Status == TournamentStatus.InProgress
+                || (t.StartDate > now && (t.Status == TournamentStatus.RegistrationOpen || t.Status == TournamentStatus.RegistrationClosed))
+                || (t.Status == TournamentStatus.Completed && t.EndDate >= cutoff)))
+            .OrderBy(t => t.Status == TournamentStatus.InProgress ? 0 : t.StartDate > now ? 1 : 2)
+            .ThenBy(t => t.StartDate)
+            .Take(take).Select(ToCard).ToListAsync(ct);
+    }
+
     public async Task<PagedResult<TournamentCardDto>> SearchAsync(TournamentSearchQuery q, CancellationToken ct)
     {
         var (page, size) = Paging.Normalize(q.Page, q.PageSize);
