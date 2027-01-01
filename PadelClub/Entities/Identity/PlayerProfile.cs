@@ -4,6 +4,10 @@ public class PlayerProfile : BaseEntity
 {
     public int UserId { get; set; }
 
+    // Social
+    public string? Username { get; set; }
+    public bool IsPrivate { get; set; }
+
     public string? Description { get; set; }
 
     public string? AvatarUrl { get; set; }
@@ -33,4 +37,9 @@ public class PlayerProfile : BaseEntity
     // Blocks
     public List<PlayerBlock> BlocksInitiated { get; set; } = new();
     public List<PlayerBlock> BlocksReceived { get; set; } = new();
+
+    // Social
+    public List<PlayerFollow> FollowsInitiated { get; set; } = new();
+    public List<PlayerFollow> FollowsReceived { get; set; } = new();
+    public List<Post> Posts { get; set; } = new();
 }

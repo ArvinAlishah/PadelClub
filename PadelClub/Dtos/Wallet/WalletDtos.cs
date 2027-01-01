@@ -7,6 +7,15 @@ namespace PadelClub.Dtos;
 public record WalletDto(decimal Balance, decimal LockedBalance);
 public record LedgerItemDto(int Id, LedgerEntryType Type, LedgerDirection Direction, decimal Amount, decimal BalanceAfter,
     string? Description, DateTime CreatedAt);
+
+// جزئیات کامل یک ردیف دفتر؛ فقط برای صاحب کیف پول
+public record LedgerEntryDetailDto(int Id, LedgerEntryType Type, LedgerDirection Direction, decimal Amount,
+    decimal BalanceAfter, string? ReferenceType, int? ReferenceId, string? IdempotencyKey, string? Description,
+    DateTime CreatedAt);
+
+// رسید پرداخت برای نمایش/چاپ؛ هیچ راز درگاهی یا محتوای خام callback در آن نیست
+public record PaymentReceiptDto(int PaymentId, string? ReferenceCode, string GatewayKey, decimal AmountToman,
+    string Status, string EntityType, int EntityId, DateTime? VerifiedAt, string Summary);
 public record TopUpResultDto(int TopUpId, string RedirectUrl);
 public record WithdrawalDto(int Id, decimal Amount, string Iban, WithdrawalStatus Status, string? RejectionReason,
     string? TrackingCode, DateTime CreatedAt, DateTime? PaidAt);

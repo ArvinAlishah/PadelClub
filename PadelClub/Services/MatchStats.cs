@@ -7,15 +7,20 @@ namespace PadelClub.Services;
 public static class MatchStats
 {
     public record RecentResultDto(int MatchId, string? Title, DateTime PlayedAt, bool Won, string Score);
-    public record StatsDto(int Played, int Wins, int Losses, double WinRate, int Streak, List<RecentResultDto> Recent);
+    public record StatsDto(int Played, int Wins, int Losses, double? WinRate, int Streak, List<RecentResultDto> Recent);
 
     // آمار تجمعی بازیکن از نتایج ثبت‌شده و غیرباطل؛ Streak مثبت یعنی برد پیاپی
-    public static async Task<StatsDto> BuildAsync(AppDbContext db, int playerProfileId, CancellationToken ct)
+    public static async Task<StatsDto> BuildAsync(AppDbContext db, int playerProfileId, CancellationToken ct, int? sportId = null)
     {
-        var results = await db.MatchResults
-            .AsNoTracking()
-            .Where(r => !r.IsVoided)
+        var query = db.MatchResults.AsNoTracking()
+            .Where(r => !r.IsVoided && r.Players.Any(p => p.PlayerProfileId == playerProfileId));
+        if (sportId.HasValue)
+            query = query.Where(r => r.Match.CourtBooking != null && r.Match.CourtBooking.CourtTimeSlot.Court.SportId == sportId);
+        var played = await query.CountAsync(ct);
+        var wins = await query.CountAsync(r => r.Players.Any(p => p.PlayerProfileId == playerProfileId && p.IsWinner), ct);
+        var results = await query
             .OrderByDescending(r => r.RecordedAt)
+            .ThenByDescending(r => r.Id)
             .Select(r => new
             {
                 r.MatchId,
@@ -32,21 +37,19 @@ public static class MatchStats
 
         var mine = results.Where(r => r.Played).ToList();
 
-        var wins = mine.Count(r => r.Won);
-        var losses = mine.Count - wins;
-        var played = mine.Count;
+        var losses = played - wins;
 
         var streak = 0;
         foreach (var r in mine)
         {
-            if (r.Won) streak = streak >= 0 ? streak + 1 : 1;
-            else streak = streak <= 0 ? streak - 1 : -1;
+            if (streak > 0 && !r.Won || streak < 0 && r.Won) break;
+            streak += r.Won ? 1 : -1;
         }
 
         var recent = mine.Take(10)
             .Select(r => new RecentResultDto(r.MatchId, null, r.RecordedAt, r.Won, r.Score))
             .ToList();
 
-        return new StatsDto(played, wins, losses, played == 0 ? 0 : Math.Round(wins * 100.0 / played, 1), streak, recent);
+        return new StatsDto(played, wins, losses, played == 0 ? null : Math.Round(wins * 100.0 / played, 1), streak, recent);
     }
 }

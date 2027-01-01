@@ -87,6 +87,8 @@ namespace PadelClub
             builder.Services.AddSingleton<PasswordService>();
 
             builder.Services.AddHttpClient<ZarinpalGateway>();
+            builder.Services.AddHttpClient<SnappPayGateway>();
+            builder.Services.AddHttpClient<DigiPayGateway>();
 
             var isDevelopment = builder.Environment.IsDevelopment();
             builder.Services.AddScoped<IPaymentGateway>(sp =>
@@ -99,6 +101,18 @@ namespace PadelClub
                 throw new InvalidOperationException(
                     $"Payment gateway '{gatewayName}' is not allowed in environment '{builder.Environment.EnvironmentName}'.");
             });
+
+            // همه adapterها برای رجیستری چنددرگاهی
+            builder.Services.AddScoped<SandboxGateway>();
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<SandboxGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<ZarinpalGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<SnappPayGateway>());
+            builder.Services.AddScoped<IPaymentGateway>(sp => sp.GetRequiredService<DigiPayGateway>());
+            builder.Services.AddScoped<PaymentGatewayFactory>();
+            builder.Services.AddScoped<IdempotencyService>();
+            builder.Services.AddScoped<PaymentOrchestrator>();
+            builder.Services.AddScoped<GroupPaymentService>();
+            builder.Services.AddScoped<InventoryReservationService>();
 
             builder.Services.AddScoped<PaymentService>();
             builder.Services.AddScoped<WalletService>();
@@ -132,6 +146,16 @@ namespace PadelClub
             builder.Services.AddScoped<TournamentManagementService>();
             builder.Services.AddScoped<IFileManager, FileManager>();
 
+            // شبکه اجتماعی
+            builder.Services.AddScoped<SocialProfileService>();
+            builder.Services.AddScoped<FollowService>();
+            builder.Services.AddScoped<PostService>();
+            builder.Services.AddScoped<LikeService>();
+            builder.Services.AddScoped<CommentService>();
+            builder.Services.AddScoped<FavoriteService>();
+            builder.Services.AddScoped<SportPreferenceService>();
+            builder.Services.AddScoped<ProfileHubService>();
+
             builder.Services.AddHostedService<HoldExpiryWorker>();
             builder.Services.AddScoped<PaymentReconciliationService>();
             builder.Services.AddHostedService<PaymentReconciliationWorker>();
@@ -156,7 +180,20 @@ namespace PadelClub
                 options.SwaggerDoc("v1", new OpenApiInfo
                 {
                     Title = "PadelClub API",
-                    Version = "v1"
+                    Version = "v1",
+                    Description = """
+                        واحد پول همهٔ مبالغ: تومان (Toman). درگاه زرین‌پال مقدار را به ریال تبدیل می‌کند (×۱۰).
+
+                        مقادیر OrderStatus:
+                        Pending = 1, Paid = 2, Delivered = 3, Cancelled = 4,
+                        Refunded = 5, PartiallyPaid = 6, Expired = 7
+
+                        مقادیر PaymentTransactionStatus: Pending = 1, Verified = 2, Failed = 3
+                        مقادیر GroupPaymentStatus: Pending = 1, Completed = 2, Cancelled = 3, Expired = 4
+
+                        درخواست‌های مالی (checkout، order pay، group-share pay) هدر اختیاری Idempotency-Key می‌پذیرند:
+                        همان کاربر + همان کلید + همان بدنه، نتیجهٔ اصلی را برمی‌گرداند؛ همان کلید با بدنهٔ متفاوت 409.
+                        """
                 });
 
                 options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

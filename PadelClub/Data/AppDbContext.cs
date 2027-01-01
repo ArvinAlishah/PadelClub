@@ -78,8 +78,14 @@ public class AppDbContext : DbContext
     public DbSet<PayoutItem> PayoutItems => Set<PayoutItem>();
     public DbSet<Penalty> Penalties => Set<Penalty>();
     public DbSet<PlayerBlock> PlayerBlocks => Set<PlayerBlock>();
+    public DbSet<PlayerFollow> PlayerFollows => Set<PlayerFollow>();
+    public DbSet<PlayerFavorite> PlayerFavorites => Set<PlayerFavorite>();
     public DbSet<PlayerFriendship> PlayerFriendships => Set<PlayerFriendship>();
     public DbSet<PlayerProfile> PlayerProfiles => Set<PlayerProfile>();
+    public DbSet<PlayerSportPreference> PlayerSportPreferences => Set<PlayerSportPreference>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostComment> PostComments => Set<PostComment>();
+    public DbSet<PostLike> PostLikes => Set<PostLike>();
     public DbSet<PriceModifier> PriceModifiers => Set<PriceModifier>();
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
     public DbSet<Product> Products => Set<Product>();
@@ -112,6 +118,12 @@ public class AppDbContext : DbContext
     public DbSet<TimeSlotGroup> TimeSlotGroups => Set<TimeSlotGroup>();
     public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
     public DbSet<OrderCourtSlot> OrderCourtSlots => Set<OrderCourtSlot>();
+    public DbSet<PaymentGateway> PaymentGateways => Set<PaymentGateway>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
+    public DbSet<GroupPayment> GroupPayments => Set<GroupPayment>();
+    public DbSet<GroupPaymentParticipant> GroupPaymentParticipants => Set<GroupPaymentParticipant>();
+    public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

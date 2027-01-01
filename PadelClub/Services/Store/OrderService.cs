@@ -10,12 +10,15 @@ public class OrderService
     private readonly AppDbContext _db;
     private readonly WalletService _wallets;
     private readonly SlotService? _slots;
+    private readonly PaymentOptions _expiry;
 
-    public OrderService(AppDbContext db, WalletService wallets, SlotService? slots = null)
+    public OrderService(AppDbContext db, WalletService wallets, SlotService? slots = null,
+        Microsoft.Extensions.Options.IOptions<PaymentOptions>? expiry = null)
     {
         _db = db;
         _wallets = wallets;
         _slots = slots;
+        _expiry = expiry?.Value ?? new PaymentOptions();
     }
 
     // بازبینی صفراعتماد قبل از کسر کیف پول یا شروع پرداخت درگاهی
@@ -70,14 +73,24 @@ public class OrderService
         return ServiceResult<bool>.Success(true);
     }
 
-    // تمدید مهلت Hold هنگام آغاز پرداخت درگاهی تا فرصت کافی برای بازگشت از درگاه باشد
+    // تمدید مهلت Hold و رزرو موجودی هنگام آغاز پرداخت درگاهی تا فرصت کافی برای بازگشت از درگاه باشد
+    // هر دو به یک مهلت مشترک تمدید می‌شوند تا سبد ترکیبی (زمین + محصول) هم‌زمان منقضی شود
     public async Task RefreshHoldsForGatewayAsync(Order order, CancellationToken ct)
     {
+        var now = DateTime.UtcNow;
+        var hold = now.AddMinutes(BookingService.GatewayHoldCapMinutes);
         var courtSlots = await LoadCourtSlotsAsync(order.Id, ct);
-        var hold = DateTime.UtcNow.AddMinutes(BookingService.GatewayHoldCapMinutes);
         foreach (var slot in courtSlots)
             if (slot.CourtBooking.Status == CourtBookingStatus.PendingPayment)
                 slot.CourtBooking.HoldExpiresAt = hold;
+
+        // رزرو موجودی همان سفارش هم به همان مهلت تمدید می‌شود تا در سبد ترکیبی،
+        // محصول زودتر از زمین آزاد نشود
+        var reservations = await _db.InventoryReservations
+            .Where(r => r.OrderId == order.Id && r.Status == InventoryReservationStatus.Active)
+            .ToListAsync(ct);
+        foreach (var reservation in reservations)
+            reservation.ExpiresAt = now.AddMinutes(_expiry.InventoryReservationExpiryMinutes);
     }
 
     // آزادسازی Hold زمین‌ها هنگام لغو، شکست پرداخت یا بازپرداخت

@@ -15,11 +15,73 @@ public class PaymentsController : ApiControllerBase
     private readonly BookingService _bookings;
     private readonly WalletService _wallets;
     private readonly OrderService _orders;
+    private readonly PaymentOrchestrator _orchestrator;
 
     public PaymentsController(AppDbContext db, PaymentService payments, BookingService bookings,
-        WalletService wallets, OrderService orders) : base(db)
+        WalletService wallets, OrderService orders, PaymentOrchestrator orchestrator) : base(db)
     {
-        _payments = payments; _bookings = bookings; _wallets = wallets; _orders = orders;
+        _payments = payments; _bookings = bookings; _wallets = wallets; _orders = orders; _orchestrator = orchestrator;
+    }
+
+    // وضعیت یک تراکنش برای صاحبش؛ تراکنش ناموجود یا متعلق به کاربر دیگر = 404 تا وجودش لو نرود
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<PaymentStatusDto>> GetStatus(int id, CancellationToken ct)
+    {
+        var tx = await Db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tx is null) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var isOwner = await IsTransactionOwnerAsync(tx, ct);
+        if (!isOwner && !IsAdmin) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        return Ok(new PaymentStatusDto
+        {
+            PaymentId = tx.Id,
+            EntityType = tx.Kind.ToString(),
+            EntityId = tx.ReferenceId,
+            GatewayKey = tx.Gateway,
+            Status = tx.Status.ToString(),
+            AmountToman = tx.Amount,
+            VerifiedAt = tx.VerifiedAt,
+            CanRetry = tx.Status is PaymentTransactionStatus.Failed or PaymentTransactionStatus.TimedOut,
+            ReferenceCode = tx.TrackingCode
+        });
+    }
+
+    private Task<bool> IsTransactionOwnerAsync(PaymentTransaction tx, CancellationToken ct)
+        => tx.Kind switch
+        {
+            PaymentTransactionKind.Order => Db.Orders.AnyAsync(o => o.Id == tx.ReferenceId && o.UserId == CurrentUserId, ct),
+            PaymentTransactionKind.GroupPaymentShare => Db.GroupPayments.AnyAsync(
+                g => g.Id == tx.ReferenceId &&
+                     (g.CreatorUserId == CurrentUserId || g.Participants.Any(p => p.UserId == CurrentUserId)), ct),
+            _ => Task.FromResult(false)
+        };
+
+    // رسید پرداخت برای نمایش/چاپ؛ فقط برای صاحب پرداخت، بدون هیچ راز درگاهی یا محتوای خام callback
+    [HttpGet("{id:int}/receipt")]
+    public async Task<ActionResult<PaymentReceiptDto>> Receipt(int id, CancellationToken ct)
+    {
+        var tx = await Db.PaymentTransactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tx is null) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var isOwner = await IsTransactionOwnerAsync(tx, ct);
+        if (!isOwner && !IsAdmin) return Error(404, "PAYMENT_NOT_FOUND", "پرداخت پیدا نشد");
+
+        var kindLabel = tx.Kind switch
+        {
+            PaymentTransactionKind.Order => "سفارش",
+            PaymentTransactionKind.GroupPaymentShare => "سهم پرداخت گروهی",
+            _ => "پرداخت"
+        };
+        var summary = tx.Status switch
+        {
+            PaymentTransactionStatus.Success => $"پرداخت {kindLabel} با کد پیگیری {tx.TrackingCode ?? "-"} تأیید شد",
+            PaymentTransactionStatus.Failed or PaymentTransactionStatus.TimedOut => $"پرداخت {kindLabel} ناموفق بود",
+            _ => $"پرداخت {kindLabel} در انتظار تأیید است"
+        };
+
+        return Ok(new PaymentReceiptDto(tx.Id, tx.TrackingCode, tx.Gateway, tx.Amount, tx.Status.ToString(),
+            tx.Kind.ToString(), tx.ReferenceId, tx.VerifiedAt, summary));
     }
 
     [HttpGet("callback"), AllowAnonymous]
@@ -128,6 +190,46 @@ public class PaymentsController : ApiControllerBase
             await Db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return Redirect(_payments.FrontendUrl("order", order.Id, success));
+        }
+
+        // سهم پرداخت گروهی (دنگی): dispatch بر اساس authority ثبت‌شده روی participant
+        var shareInfo = await Db.GroupPaymentParticipants.AsNoTracking().Where(p => p.Authority == authority)
+            .Select(p => new { p.Id, p.ShareAmount, p.Status }).FirstOrDefaultAsync(ct);
+        if (shareInfo is not null)
+        {
+            if (shareInfo.Status != GroupShareStatus.Pending)
+                return Redirect(_payments.FrontendUrl("groupshare", shareInfo.Id, shareInfo.Status == GroupShareStatus.Paid));
+
+            var verified = ok ? await _payments.VerifyAsync(authority, shareInfo.ShareAmount, ct) : null;
+
+            await using var tx = await Db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var participant = await Db.GroupPaymentParticipants.Include(p => p.GroupPayment)
+                .FirstOrDefaultAsync(p => p.Id == shareInfo.Id, ct);
+            if (participant is null || participant.Status != GroupShareStatus.Pending)
+            {
+                await tx.RollbackAsync(ct);
+                return Redirect(_payments.FrontendUrl("groupshare", shareInfo.Id, participant?.Status == GroupShareStatus.Paid));
+            }
+
+            if (verified is { Success: true })
+            {
+                participant.Status = GroupShareStatus.Paid;
+                participant.TrackingCode = verified.RefId;
+                participant.PaidAt = DateTime.UtcNow;
+                if (participant.GroupPayment.Participants.All(p => p.Status == GroupShareStatus.Paid))
+                {
+                    participant.GroupPayment.Status = GroupPaymentStatus.Completed;
+                    participant.GroupPayment.CompletedAt = DateTime.UtcNow;
+                }
+            }
+            else if (verified is not { Error: "NETWORK" })
+            {
+                participant.Authority = null;   // کاربر می‌تواند دوباره پرداخت کند
+                participant.Gateway = null;
+            }
+            await Db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Redirect(_payments.FrontendUrl("groupshare", participant.Id, verified is { Success: true }));
         }
 
         return Redirect(_payments.FrontendUrl("unknown", 0, false));

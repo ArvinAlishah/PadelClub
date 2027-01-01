@@ -16,6 +16,33 @@ public class PaymentOptions
 
     // صفحه نتیجه در فرانت‌اند؛ پارامترهای purpose, id, status به آن اضافه می‌شود
     public string FrontendResultUrl { get; set; } = "";
+
+    // درگاه‌های جدید (SnappPay/DigiPay)؛ فعال‌سازی فقط پس از مستندات و اعتبارنامه رسمی
+    public Dictionary<string, GatewayProviderOptions> Providers { get; set; } = new();
+
+    // ---------- مهلت‌های زمانی (دقیقه) ----------
+    // پرداخت گروهی (دنگی)؛ پیش‌فرض ۲۰ دقیقه هم‌تراز GatewayHoldCapMinutes رزرو زمین
+    public int GroupPaymentExpiryMinutes { get; set; } = 20;
+
+    // توکن دعوت پرداخت گروهی؛ پیش‌فرض برابر مهلت پرداخت گروهی است
+    // (دعوت‌نامه بعد از منقضی شدن خود گروه ارزشی ندارد)
+    public int InviteTokenExpiryMinutes { get; set; } = 20;
+
+    // رزرو موجودی محصول در پنجرهٔ درگاه؛ پیش‌فرض برابر سقف Hold زمین (BookingService.GatewayHoldCapMinutes)
+    public int InventoryReservationExpiryMinutes { get; set; } = 20;
+}
+
+public class GatewayProviderOptions
+{
+    public bool Enabled { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string? BaseUrl { get; set; }
+    public string? ClientId { get; set; }
+    public string? ClientSecret { get; set; }
+    public string? TerminalId { get; set; }
+    public decimal MinAmount { get; set; }
+    public decimal MaxAmount { get; set; } = 500_000_000m;
+    public int DisplayOrder { get; set; }
 }
 
 public record GatewayRequestResult(bool Success, string? Authority, string? PaymentUrl, string? Error);
@@ -61,8 +88,14 @@ public class ZarinpalGateway : IPaymentGateway
     public string Name => "Zarinpal";
     private string Host => _options.ZarinpalSandbox ? "https://sandbox.zarinpal.com" : "https://payment.zarinpal.com";
 
-    // سیستم به تومان است و زرین‌پال ریال می‌خواهد
-    private static long ToRial(decimal toman) => (long)(toman * 10);
+    // سیستم به تومان است و زرین‌پال ریال می‌خواهد؛ مبلغ اعشاری ریال یعنی خطای محاسباتی و نباید بی‌صدا قطع شود
+    private static long ToRial(decimal toman)
+    {
+        var rial = toman * 10;
+        if (rial != Math.Floor(rial))
+            throw new InvalidOperationException($"AMOUNT_NOT_WHOLE_RIAL: {toman} Toman is not a whole Rial amount");
+        return (long)rial;
+    }
 
     public async Task<GatewayRequestResult> RequestAsync(decimal amountToman, string description, string callbackUrl, CancellationToken ct)
     {
@@ -141,4 +174,36 @@ public class PaymentService
         => $"{_options.FrontendResultUrl}?purpose={purpose}&id={id}&status={(success ? "success" : "failed")}";
 
     public static string NewTrackingCode() => Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+}
+
+// رجیستری درگاه‌ها: انتخاب adapter بر اساس کلید درگاه انتخابی کاربر
+public class PaymentGatewayFactory
+{
+    private readonly IEnumerable<IPaymentGateway> _gateways;
+    private readonly PaymentOptions _options;
+
+    public PaymentGatewayFactory(IEnumerable<IPaymentGateway> gateways, IOptions<PaymentOptions> options)
+    {
+        _gateways = gateways;
+        _options = options.Value;
+    }
+
+    // کلیدهای مجاز؛ Sandbox فقط در توسعه
+    public IReadOnlyList<string> AvailableKeys(bool isProduction)
+        => _gateways.Select(g => g.Name)
+            .Where(n => n != "Sandbox" || !isProduction)
+            .ToList();
+
+    public IPaymentGateway Resolve(string? key, bool isProduction)
+    {
+        var name = string.IsNullOrWhiteSpace(key) ? DefaultKey(isProduction) : key.Trim();
+        var gateway = _gateways.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Payment gateway '{name}' is not registered.");
+        if (isProduction && gateway.Name == "Sandbox")
+            throw new InvalidOperationException("Sandbox gateway is not allowed in production.");
+        return gateway;
+    }
+
+    private string DefaultKey(bool isProduction)
+        => string.IsNullOrWhiteSpace(_options.Gateway) ? (isProduction ? "Zarinpal" : "Sandbox") : _options.Gateway;
 }

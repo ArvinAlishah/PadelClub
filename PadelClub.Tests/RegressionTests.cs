@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -184,9 +185,12 @@ public class RegressionTests
 
         var wallets = new WalletService(db);
         var payments = new PaymentService(new FakeGateway(), Options.Create(new PaymentOptions()));
-        var controller = WithUser(new OrdersController(db, wallets, payments, new OrderService(db, wallets)), userId);
+        var controller = WithUser(new OrdersController(db, wallets, payments,
+            new OrderService(db, wallets), new PaymentGatewayFactory(
+                new[] { new FakeGateway() }, Options.Create(new PaymentOptions())),
+            Options.Create(new PaymentOptions()), new IdempotencyService(db)), userId);
 
-        var response = await controller.Pay(order.Id, new OrderPayDto { Method = PaymentMethod.Gateway }, CancellationToken.None);
+        var response = await controller.Pay(order.Id, new OrderPayDto { Method = PaymentMethod.Gateway }, CancellationToken.None, null);
         var error = Assert.IsType<ObjectResult>(response.Result);
         Assert.Equal(409, error.StatusCode);
 
@@ -341,7 +345,9 @@ public class RegressionTests
         var wallets = new WalletService(db);
         var controller = new OrdersController(db, wallets,
             new PaymentService(new FakeGateway(), Options.Create(new PaymentOptions())),
-            new OrderService(db, wallets));
+            new OrderService(db, wallets), new PaymentGatewayFactory(
+                new[] { new FakeGateway() }, Options.Create(new PaymentOptions())),
+            Options.Create(new PaymentOptions()), new IdempotencyService(db));
 
         var sql = controller.MineQuery(7).ToQueryString();
 
@@ -856,7 +862,7 @@ public class RegressionTests
         var toRemove = cart.Items.Single(i => i.ProductId == first.Id);
         var keep = cart.Items.Single(i => i.ProductId == second.Id);
 
-        var controller = WithUser(new CartController(db, service), userId);
+        var controller = WithUser(new CartController(db, service, new IdempotencyService(db)), userId);
         var response = await controller.Remove(toRemove.Id, CancellationToken.None);
         Assert.IsType<OkObjectResult>(response);
         db.ChangeTracker.Clear();
@@ -921,7 +927,24 @@ public class RegressionTests
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
         {
-            options.SwaggerDoc("v1", new OpenApiInfo { Title = "PadelClub API", Version = "v1" });
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "PadelClub API",
+                Version = "v1",
+                Description = """
+                    واحد پول همهٔ مبالغ: تومان (Toman). درگاه زرین‌پال مقدار را به ریال تبدیل می‌کند (×۱۰).
+
+                    مقادیر OrderStatus:
+                    Pending = 1, Paid = 2, Delivered = 3, Cancelled = 4,
+                    Refunded = 5, PartiallyPaid = 6, Expired = 7
+
+                    مقادیر PaymentTransactionStatus: Pending = 1, Verified = 2, Failed = 3
+                    مقادیر GroupPaymentStatus: Pending = 1, Completed = 2, Cancelled = 3, Expired = 4
+
+                    درخواست‌های مالی (checkout، order pay، group-share pay) هدر اختیاری Idempotency-Key می‌پذیرند:
+                    همان کاربر + همان کلید + همان بدنه، نتیجهٔ اصلی را برمی‌گرداند؛ همان کلید با بدنهٔ متفاوت 409.
+                    """
+            });
             options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
                 Name = "Authorization",
@@ -944,6 +967,17 @@ public class RegressionTests
         generatedDoc.SerializeAs(OpenApiSpecVersion.OpenApi3_0, jsonWriter);
         await jsonWriter.FlushAsync();
         var generated = JsonNode.Parse(textWriter.ToString())!;
+
+        // بازنویسی Docs/openapi.json اگر تغییر کرده باشد (تولید خودکار قرارداد)
+        var outDir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (outDir is not null && !File.Exists(Path.Combine(outDir.FullName, "PadelClub", "Docs", "openapi.json")))
+            outDir = outDir.Parent;
+        Assert.NotNull(outDir);
+        var openApiPath = Path.Combine(outDir!.FullName, "PadelClub", "Docs", "openapi.json");
+        var generatedPretty = JsonNode.Parse(textWriter.ToString())!.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        var existingPretty = (await File.ReadAllTextAsync(openApiPath)).TrimEnd();
+        if (existingPretty != generatedPretty.TrimEnd())
+            await File.WriteAllTextAsync(openApiPath, generatedPretty + Environment.NewLine);
 
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "PadelClub", "Docs", "openapi.json")))

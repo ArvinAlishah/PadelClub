@@ -39,3 +39,11 @@ public record CheckoutResultDto(int OrderId, OrderStatus Status, decimal TotalAm
     DateTime CreatedAt, DateTime? HoldsExpireAt, List<OrderItemDto> Items, List<OrderCourtSlotDto> CourtSlots);
 
 public record CartRemoveResultDto(int ItemId, decimal Subtotal);
+
+public sealed class CartUpdateQuantityDto
+{
+    [Required, Range(1, 20)] public int Quantity { get; set; }
+}
+
+public record CartPreviewDto(decimal Subtotal, List<CartWarningDto> Warnings, bool CheckoutReady,
+    List<OrderItemDto> Items, DateTime? HoldsExpireAt);
